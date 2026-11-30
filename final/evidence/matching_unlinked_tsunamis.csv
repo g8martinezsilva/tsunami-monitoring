@@ -1,10 +1,10 @@
 tsunami_id,tsunami_date,location_name,country,noaa_magnitude,event_validity,cause_code,lat,lon,noaa_page,usgs_id_found,why_not_linked
-5584,2015-05-02,S. OF HONSHU ISLAND,JAPAN,5.70,3,1,31.529,140.213,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5584,,
-6055,2017-11-15,BONIN ISLANDS,JAPAN,5.10,3,1,25.437,141.383,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6055,,
-5796,2018-05-06,S. OF HONSHU ISLAND,JAPAN,5.40,4,1,31.444,140.193,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5796,,
-6056,2019-03-11,BONIN ISLANDS,JAPAN,5.20,3,1,25.600,141.462,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6056,,
-5850,2022-05-25,S. MEXICO,MEXICO,5.50,3,1,16.169,-95.958,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5850,,
-5869,2022-11-30,"LAKE TAUPO, NORTH ISLAND",NEW ZEALAND,5.30,4,1,-38.810,175.915,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5869,,
-5938,2024-09-23,"IZU ISLANDS, JAPAN",JAPAN,5.60,4,1,31.546,140.064,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5938,,
-6046,2025-08-16,SULAWESI,INDONESIA,5.80,3,1,-1.282,120.727,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6046,,
-6082,2025-11-24,OFF COAST OF OAXACA,MEXICO,4.10,3,1,15.789,-95.055,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6082,,
+5584,2015-05-02,S. OF HONSHU ISLAND,JAPAN,5.70,3,1,31.529,140.213,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5584,,"Magnitud NOAA menor a 6 (M 5.7); el catalogo USGS solo incluye eventos M >= 6"
+6055,2017-11-15,BONIN ISLANDS,JAPAN,5.10,3,1,25.437,141.383,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6055,,"Magnitud NOAA menor a 6 (M 5.1); el catalogo USGS solo incluye eventos M >= 6"
+5796,2018-05-06,S. OF HONSHU ISLAND,JAPAN,5.40,4,1,31.444,140.193,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5796,,"Magnitud NOAA menor a 6 (M 5.4); el catalogo USGS solo incluye eventos M >= 6"
+6056,2019-03-11,BONIN ISLANDS,JAPAN,5.20,3,1,25.600,141.462,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6056,,"Magnitud NOAA menor a 6 (M 5.2); el catalogo USGS solo incluye eventos M >= 6"
+5850,2022-05-25,S. MEXICO,MEXICO,5.50,3,1,16.169,-95.958,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5850,,"Magnitud NOAA menor a 6 (M 5.5); el catalogo USGS solo incluye eventos M >= 6"
+5869,2022-11-30,"LAKE TAUPO, NORTH ISLAND",NEW ZEALAND,5.30,4,1,-38.810,175.915,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5869,,"Magnitud NOAA menor a 6 (M 5.3); el catalogo USGS solo incluye eventos M >= 6"
+5938,2024-09-23,"IZU ISLANDS, JAPAN",JAPAN,5.60,4,1,31.546,140.064,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/5938,,"Magnitud NOAA menor a 6 (M 5.6); el catalogo USGS solo incluye eventos M >= 6"
+6046,2025-08-16,SULAWESI,INDONESIA,5.80,3,1,-1.282,120.727,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6046,,"Magnitud NOAA menor a 6 (M 5.8); el catalogo USGS solo incluye eventos M >= 6"
+6082,2025-11-24,OFF COAST OF OAXACA,MEXICO,4.10,3,1,15.789,-95.055,https://www.ngdc.noaa.gov/hazel/view/hazards/tsunami/event-more-info/6082,,"Magnitud NOAA menor a 6 (M 4.1); el catalogo USGS solo incluye eventos M >= 6"
