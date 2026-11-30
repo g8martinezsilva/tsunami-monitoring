@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 import psycopg2
 
 from src.incremental import STAMP_FORMAT, fetch_fdsn_updates, fetch_feed_if_new, publish_run, read_watermarks
+from src.log_setup import configure as configure_logging
 from src.load import load_silver_run, require_workshop3_schema
 from src.matching import match_events
 from src.silver import process_bronze_run
@@ -67,14 +68,14 @@ def run_ingestion(connection, args):
         silver_run = process_bronze_run(manifest, os.environ.get("SILVER_DIR", "datalake_silver"), stamp)
         load_silver_run(connection, silver_run)
     elif not errors:
-        log.info("No new or modified observations to load")
+        log.info("No new or modified observations to load", extra={"event": "nothing_new", "stamp": stamp})
 
     # A no-change run can also finish matching work left after a previously committed load.
     if manifest or not errors:
         match_events(connection)
     if errors:
         raise RuntimeError("Source errors: " + ", ".join(errors))
-    log.info("%s run finished", args.mode)
+    log.info("%s run finished", args.mode, extra={"event": "run_finished", "mode": args.mode, "stamp": stamp})
 
 
 def run_status(connection):
@@ -127,7 +128,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    configure_logging()  # JSON lines; LOG_FORMAT=text for plain lines
     try:
         with closing(connect_database()) as connection:
             if args.mode == "status":
@@ -135,7 +136,7 @@ def main(argv=None):
             else:
                 run_ingestion(connection, args)
     except Exception as error:
-        log.error("%s failed: %s", args.mode, error)
+        log.error("%s failed: %s", args.mode, error, extra={"event": "run_failed", "mode": args.mode})
         return 1
     return 0
 

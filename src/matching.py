@@ -350,5 +350,6 @@ def match_events(connection, rules=None):
         summary = {}
         for relation, status, count in cursor.fetchall():
             summary.setdefault(relation, {})[status] = count
-    log.info("event_relation: %s; %d identity pair(s) grouped", json.dumps(summary), grouped)
+    log.info("event_relation: %s; %d identity pair(s) grouped", json.dumps(summary), grouped,
+             extra={"event": "matching_finished", "relations": summary, "identity_pairs_grouped": grouped})
     return summary

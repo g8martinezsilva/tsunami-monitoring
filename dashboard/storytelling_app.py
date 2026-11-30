@@ -1,4 +1,5 @@
-"""Storytelling dashboard for the Pacific monitoring analyst (Workshop 4), at localhost:8051.
+"""Storytelling view for the Pacific monitoring analyst: the first tab of the monitoring app
+(dashboard/app.py, port 8050). It can also run on its own with python -m dashboard.storytelling_app.
 
 It reads only the storytelling Gold dataset and follows the design in the Workshop 4 report: the page
 answers four questions in reading order (what is happening now, what the official centers said, how
@@ -14,11 +15,11 @@ from datetime import timedelta
 import dash_bootstrap_components as dbc
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, State, dash_table, dcc, html, no_update
+from dash import Dash, Input, Output, callback, ctx, dash_table, dcc, html, no_update
 from dash.exceptions import PreventUpdate
 
 from dashboard import theme
-from dashboard.gold import GoldCache
+from dashboard import shell
 
 WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7))}
 ALL_AREA = "All Pacific query area"
@@ -29,7 +30,7 @@ LEVEL_RANK = {"OFFICIAL ALERT": 0, "HIGH": 1, "MODERATE": 2, "LOW": 3, theme.NOT
 CENTER_NAMES = {"ntwc": "NTWC", "ptwc": "PTWC"}
 TSUNAMI_GOV = "https://www.tsunami.gov/"
 
-cache = GoldCache()
+cache = shell.cache
 
 
 # ---------------------------------------------------------------------------
@@ -304,13 +305,13 @@ def lower_row(pair):
     ]
 
 
-def layout():
-    pair = cache.get()
+TITLE = "What is happening in the Pacific?"
+SUBTITLE = "Recent earthquakes, official tsunami bulletins and the historical record"
+
+
+def content(pair):
     window = "7d"
-    return html.Main(dbc.Container([
-        theme.header("What is happening in the Pacific?",
-                     "Recent earthquakes, official tsunami bulletins and the historical record", pair),
-        dcc.Store(id="gold-stamp", data=pair.stamp),
+    return html.Div([
         dbc.Card(dbc.CardBody(message_card(pair, window), id="message"), className="message-card mb-3"),
         dbc.Row([
             dbc.Col(dbc.Card(dbc.CardBody([
@@ -339,11 +340,14 @@ def layout():
                 "Earthquakes with a bulletin first, then by level and strength"), lg=6, xs=12),
         ], className="g-3 mb-3"),
         dbc.Row(lower_row(pair), id="lower-row", className="g-3 mb-4"),
-    ], fluid=True, className="story px-3 px-lg-4"), className="bg-light min-vh-100")
+    ], className="story mx-auto")
 
 
-app = Dash(__name__, external_stylesheets=[theme.STYLESHEET], title="What is happening in the Pacific?")
-app.index_string = app.index_string.replace("</head>", """<style>
+def layout():
+    return shell.page(TITLE, SUBTITLE, content(shell.cache.get()))
+
+
+CSS = """
     .story { max-width: 1900px; }
     .story .card { border-color: #dbe2e9; }
     .story .card-body { min-width: 0; }
@@ -353,28 +357,28 @@ app.index_string = app.index_string.replace("</head>", """<style>
     .level-count { font-size: 2rem; font-weight: 700; }
     .level-card { min-height: 72px; }
     .btn-check + .btn-outline-dark { margin-right: .3rem; }
-</style></head>""")
-app.layout = layout
+"""
 
 
-@app.callback(
+@callback(
     Output("message", "children"), Output("level-cards", "children"), Output("map", "children"),
     Output("bulletins", "children"), Output("daily", "children"), Output("lower-row", "children"),
-    Output("gold-label", "children"), Output("gold-stamp", "data"),
-    Input("window", "value"), Input("refresh", "n_clicks"), State("gold-stamp", "data"),
+    Input("window", "value"), Input("gold-stamp", "data"),
     prevent_initial_call=True,
 )
-def update(window, _clicks, shown_stamp):
-    pair = cache.get()
-    changed = pair.stamp != shown_stamp
+def update(window, _stamp):
+    """A new window redraws the recent panels; a newer Gold pair (after Refresh) redraws everything."""
     if window is None:
         raise PreventUpdate
+    pair = cache.get()
+    changed = ctx.triggered_id == "gold-stamp"
     return (message_card(pair, window), level_cards(pair, window), graph(recent_map(pair, window)),
             bulletin_table(pair, window),
-            graph(daily_activity(pair)) if changed else no_update, lower_row(pair) if changed else no_update,
-            pair.label if changed else no_update, pair.stamp)
+            graph(daily_activity(pair)) if changed else no_update, lower_row(pair) if changed else no_update)
 
 
 if __name__ == "__main__":
+    app = shell.with_css(Dash(__name__, external_stylesheets=[theme.STYLESHEET], title=TITLE), CSS)
+    app.layout = layout
     # 127.0.0.1 locally; the Docker image sets DASH_HOST=0.0.0.0 so the published port is reachable
     app.run(host=os.environ.get("DASH_HOST", "127.0.0.1"), port=8051, load_dotenv=False)

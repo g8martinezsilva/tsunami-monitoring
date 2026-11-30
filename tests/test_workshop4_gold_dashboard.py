@@ -31,9 +31,10 @@ EQ = ("source STRING, external_id STRING, event_time TIMESTAMP, latitude DOUBLE,
       "magnitude DOUBLE, depth_km DOUBLE, bronze_manifest STRING")
 
 
+@unittest.skipUnless(find_spec("pyspark"), "src.gold_dashboard imports PySpark: run in the Airflow image")
 class PoissonTests(unittest.TestCase):
     def test_upper_tail(self):
-        from src.gold_dashboard import poisson_upper_tail  # pure Python, no Spark needed
+        from src.gold_dashboard import poisson_upper_tail
         self.assertAlmostEqual(poisson_upper_tail(0, 2.0), 1.0)
         self.assertAlmostEqual(poisson_upper_tail(1, 2.0), 1 - math.exp(-2))
         self.assertAlmostEqual(poisson_upper_tail(3, 0.5), 1 - math.exp(-0.5) * (1 + 0.5 + 0.125))
