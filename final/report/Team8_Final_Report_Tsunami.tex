@@ -228,13 +228,20 @@
 % TODO: about the data (source timestamps, USGS ids), the user, and the system (one laptop, Docker).
 
 \chapter{Limitations}
-% TODO: data availability (CAP bulletins only while live), time, hardware (7 GB laptop), relevance level is not a prediction.
+% TODO: data availability (CAP bulletins only while live), time, hardware (7 GB laptop).
+
+The Tsunami Relevance Level is a monitoring aid built from magnitude, depth and earlier tsunamis nearby; it is not a tsunami prediction or warning, and official warnings come only from the warning centers. Its thresholds were chosen in Workshop~1, and \cref{sec:sensitivity} shows that the magnitude bands drive most of its behaviour, so a change to them would change which earthquakes deserve a closer look.
+
+The distance to the coast is measured to the Natural Earth 1:10m coastline~\cite{naturalearth}. At that scale some reefs and very small islands are missing, so a mid-ocean distance can be larger than the distance to the nearest emerged land. The distance is not signed: an earthquake under land also receives its distance to the nearest coast. It describes where an earthquake happened, not whether its tsunami would reach a coast.
 
 \chapter{Methodology}
 \section{Data Sources and Licenses}           % CP 3
 % TODO: one table: source, format, access, update frequency, license.
 \section{System Architecture}                  % CP 4
 % TODO: architecture diagram (Bronze -> Silver -> PostgreSQL -> Gold -> dashboard), Docker services, Airflow DAGs.
+
+\subsection*{Structured Logging}
+The command-line ingestion (\texttt{ingest.py}) writes one JSON object per line. Every line carries the time in UTC, the level, the logger and the message, and the important events add their own fields: the source and the run identifier with the read, accepted, updated, unchanged and rejected counts when a source is loaded; the number of candidate records when a feed changed; the relation counts when matching finishes; the attempt and the waiting time when a download is retried. A run can therefore be followed, or filtered, by run identifier and source without parsing free text. Setting \texttt{LOG\_FORMAT=text} restores plain lines for reading in a terminal. Inside Airflow the tasks keep Airflow's own handlers, which already store one log per DAG run, task and attempt.
 \section{Data Model}                           % CP 5
 % TODO: ER diagram, canonical event + domain tables; full dictionary in Appendix A.
 \section{Historical and Incremental Ingestion} % CP 6
@@ -245,20 +252,90 @@
 % TODO: matching rule v2 (caused_by, reports_on, identity_candidate), identity groups.
 \section{Analytical Methods and Hazard Indicator} % CP 9
 % TODO: temporal and geographic analysis, historical vs current (Poisson), Tsunami Relevance Level.
+
+\subsection*{Distance to the Coast}
+Each recent earthquake in the Gold layer carries \texttt{distance\_to\_coast\_km}, the great-circle distance to the nearest coastline. The coastline is the Natural Earth 1:10m coastline~\cite{naturalearth} (public domain), clipped to the USGS query rectangle (latitude $-60^\circ$ to $65^\circ$, longitude $100^\circ$ to $300^\circ$) plus a $15^\circ$ margin, so that coasts just outside the Pacific, such as western Sumatra, still count. The clip (5.3~MB) is committed in \path{config/geographic_reference/}, so a fresh clone needs no download.
+
+To measure, the coastline is densified to one vertex every $0.02^\circ$ (about 2~km) and every vertex is stored as a unit vector on the sphere. For an earthquake at latitude $\varphi$ and longitude $\lambda$, with unit vector $\mathbf{p}$, the distance is
+\begin{equation}
+d = R \arccos\left(\max_i \, \mathbf{p}\cdot\mathbf{v}_i\right), \qquad R = 6371.0\ \text{km},
+\end{equation}
+the arc to the closest vertex $\mathbf{v}_i$, accurate to a few kilometres. The 536{,}631 vertices are compared with all the earthquakes of a Gold run in under one second. Spark collects the distinct epicentres of the recent earthquakes, the distances are computed once on the driver and joined back.
+
+Two coastlines were considered. The Marine Regions polygons of Workshop~1~\cite{goas} are detailed, but their edges mix real coast with straight sea borders (the equator between the North and South Pacific, $60^\circ$S, the antimeridian) and Marine Regions asks not to redistribute its products, so every computer would need an 85~MB download and an extra build step. The Natural Earth 1:50m coastline is small but leaves out many Pacific islands: on the 378 recent earthquakes of the frozen publication it placed an event in the Vanuatu region 472~km from the coast instead of about 300~km. The 1:10m version keeps those islands, gives a median of 75~km over the same 378 earthquakes (73~km with the Marine Regions edge) and can be committed.
+
+\subsection*{Sensitivity of the Relevance Level}
+The relevance level depends on three choices from Workshop~1: the magnitude bands (6, 7 and 8 give one, two and three points), the shallow-depth limit (70~km) and the radius used to look for earlier tsunamis (300~km). The script \path{src/sensitivity.py} scores the same catalog again with one parameter changed at a time: the three bands moved by $\pm0.5$, the depth limit set to 50 and 100~km, and the radius to 200 and 500~km. The catalog is the one used for validation (USGS FDSN, 2010--2025, $M\ge6$), and the earthquake population is the same in every variant. For each variant it reports the two Workshop~1 measures: the share of tsunami-linked earthquakes rated MODERATE or higher, and the share of earthquakes without a linked tsunami rated HIGH or higher. The script reuses the Gold function that computes the level, so the analysis and the dashboard cannot drift apart. It runs in the Airflow image with the database up, and writes a CSV next to the Gold publications.
 \section{Dashboard}                            % CP 10
-% TODO: one app on port 8050 with two tabs; design decisions from Workshop 4.
+% TODO: design decisions from Workshop 4.
+
+The course asks for one monitoring dashboard at \texttt{localhost:8050}, while Workshop~4 delivered two applications (governance on 8050, storytelling on 8051). The final system serves both as tabs of a single Plotly Dash application~\cite{dash} (\path{dashboard/app.py}). The first tab, \emph{What is happening in the Pacific?}, is the storytelling view for the monitoring analyst; the second, \emph{Data governance}, is the data-health view for the data team. A shared frame (\path{dashboard/shell.py}) draws the header with the time of the Gold publication on screen, holds a single \emph{Refresh data} button and keeps one copy of the newest complete Gold pair in memory for both tabs. When Refresh finds a newer pair, it updates a store that both views listen to, and each view redraws everything; changing the time window or the source filter redraws only the charts that depend on it. Both views still read only the Gold Parquet files, and each can still run on its own. The recent-earthquake map and table add the distance to the coast.
 
 \chapter{Implementation and Results}            % CP 11
 \section{System in Operation}
 % TODO: end-to-end run evidence (Airflow, ingestion runs, Gold publication).
 \section{Automated Tests}
-% TODO: test philosophy, counts per area and results (pytest in the venv, Spark and DB tests in the image).
+% TODO: results of the database tests and the full image run before the final tag.
+
+The tests check behaviour on small, hand-made inputs whose answer is known in advance: recorded source responses for the downloaders, a few rows written for each Spark rule, and empty or older Gold publications for the dashboard. They are written with \texttt{unittest} and collected by \texttt{pytest}~\cite{pytest}, which runs all of them with one command (\texttt{python -m pytest}). Tests that need Java and PySpark run in the Airflow image, and the ones that need PostgreSQL run against a disposable database given by \texttt{TSUNAMI\_TEST\_DSN}; elsewhere they are skipped with the reason, never failed. \Cref{tab:tests} lists the 78 tests by area.
+
+\begin{table}[H]
+\centering
+\caption{Automated tests by area}
+\label{tab:tests}
+\begin{tabularx}{\textwidth}{L{4.2cm}Yrl}
+\toprule
+Area & What is checked & Tests & Runs in \\
+\midrule
+Ingestion and CLI & downloads with retries, change detection, manifests, watermarks, Silver arrival markers, the three CLI modes & 18 & venv \\
+Database and matching & idempotent upserts, quarantine, matching rule v2, identity groups & 15 & disposable PostgreSQL \\
+Gold (Spark) & consolidation, governance and storytelling indicators, thresholds, box plots, historical vs current & 20 & Airflow image \\
+Dashboard & Gold loading and caching, palette, storytelling messages, one app without id clashes & 18 & venv \\
+Final additions & JSON logging, distance to the coast, sensitivity variants & 7 & venv and image \\
+\midrule
+Total & & 78 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+On 30 November 2026, \texttt{python -m pytest} in the project environment passed all 37 tests that do not need Spark or PostgreSQL and skipped the other 41 with their reason. In the Airflow image, the Spark tests of the Gold layer and the distance to the coast passed as well.
 \section{Data Quality Results}
 % TODO: null, duplicate, schema and outlier rates from the final Gold publication.
 \section{Event Matching Evaluation}
 % TODO (Jaider): hand-checked sample, precision.
 \section{Hazard Indicator Validation and Sensitivity}
-% TODO: validation against NOAA tsunamis and the sensitivity table.
+% TODO: validation against NOAA tsunamis (Workshop 1 method, final numbers).
+\label{sec:sensitivity}
+
+\Cref{tab:sensitivity,fig:sensitivity} show the sensitivity analysis over 1,929 catalog earthquakes of magnitude 6 or more, 163 of them linked to a NOAA tsunami. The baseline reproduces the validation reported in earlier workshops: 89.6\% of the tsunami-linked earthquakes are rated MODERATE or higher, and 1.4\% of the others are rated HIGH.
+
+\begin{table}[H]
+\centering
+\caption{Relevance level with one parameter changed at a time (USGS catalog 2010--2025, $M\ge6$; baseline: bands at magnitude 6/7/8, shallow depth 70~km, history radius 300~km)}
+\label{tab:sensitivity}
+\begin{tabularx}{\textwidth}{L{2.9cm}Yrrr}
+\toprule
+Parameter & Value & \makecell[r]{Rated\\MODERATE+} & \makecell[r]{Linked rated\\MODERATE+ (\%)} & \makecell[r]{Not linked\\rated HIGH+ (\%)} \\
+\midrule
+Baseline & -- & 877 & 89.57 & 1.42 \\
+Magnitude bands & $-0.5$ & 1,028 & 97.55 & 9.29 \\
+Magnitude bands & $+0.5$ & 276 & 68.71 & 0.23 \\
+Shallow depth & 50 km & 834 & 88.34 & 1.36 \\
+Shallow depth & 100 km & 904 & 89.57 & 1.47 \\
+History radius & 200 km & 758 & 86.50 & 0.91 \\
+History radius & 500 km & 1,007 & 93.25 & 1.64 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/relevance_sensitivity.pdf}
+\caption{Sensitivity of the two validation measures; the dashed line is the baseline}
+\label{fig:sensitivity}
+\end{figure}
+
+The magnitude bands are the parameter that matters. Moving them down by half a unit raises the share of tsunami-linked earthquakes that get attention to 97.5\%, but the share of other earthquakes rated HIGH grows more than six times, to 9.3\%, which would make HIGH much less informative. Moving them up by half a unit almost removes false HIGH ratings but misses about one tsunami-linked earthquake in three. The depth limit hardly matters, because most strong Pacific earthquakes are shallower than 50~km. A wider history radius gains a few points of recall at a small cost. The baseline therefore sits at a balanced point, and the analysis supports keeping it. The table comes from the frozen data on one computer; since the 2010--2025 catalog and the accepted links (163) do not change with the incremental runs, the final run should reproduce it.
 \section{Failure Recovery}
 % TODO (Lina): failed run, watermark unchanged, retry without duplicates.
 \section{Dashboard}
@@ -278,6 +355,10 @@
 \begin{thebibliography}{99}
 \bibitem{courseproject} Sierra, C. A. \emph{Course Project}. Data Analysis Programming, Semester 2026-I. Universidad Distrital Francisco Jos\'e de Caldas. Course handout.
 % TODO: sources, standards and tools cited in the chapters (reuse the workshop reports' entries).
+\bibitem{naturalearth} Natural Earth. \emph{Coastline, 1:10m and 1:50m physical vectors}. Public domain. \url{https://www.naturalearthdata.com/}; GeoJSON from \url{https://github.com/nvkelso/natural-earth-vector}. Downloaded 30 November 2026.
+\bibitem{goas} Flanders Marine Institute (2021). \emph{Global Oceans and Seas, version 1}. Available online at \url{https://www.marineregions.org/}. \url{https://doi.org/10.14284/542}.
+\bibitem{dash} Plotly. \emph{Dash Python User Guide}. \url{https://dash.plotly.com/}.
+\bibitem{pytest} pytest-dev. \emph{pytest documentation}. \url{https://docs.pytest.org/}.
 \end{thebibliography}
 
     \begin{appendices}
