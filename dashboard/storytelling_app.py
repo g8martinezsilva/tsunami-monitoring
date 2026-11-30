@@ -101,6 +101,11 @@ def level_cards(pair, window):
     return cards
 
 
+def coast_text(distance):
+    """Hover text for the distance to the nearest coastline (empty for Gold pairs without it)."""
+    return "" if pd.isna(distance) else f"<br>{distance:,.0f} km from the nearest coast"
+
+
 def recent_map(pair, window):
     title = "Where did earthquakes happen recently?"
     rows = recent(pair, window)
@@ -112,7 +117,8 @@ def recent_map(pair, window):
         if group.empty:
             continue
         hover = [f"<b>{r.place}</b><br>{r.event_time:%Y-%m-%d %H:%M} UTC<br>Magnitude {r.magnitude:.1f} · "
-                 f"depth {r.depth_km:.0f} km<br>Level: {level.title()}" for r in group.itertuples()]
+                 f"depth {r.depth_km:.0f} km{coast_text(r.distance_to_coast_km)}<br>Level: {level.title()}"
+                 for r in group.itertuples()]
         figure.add_scattergeo(
             lon=group["longitude"], lat=group["latitude"], name=level.title(), text=hover, hoverinfo="text",
             marker={"size": 7 + 4 * (group["magnitude"] - 4.5).clip(lower=0) ** 1.5,
@@ -165,13 +171,15 @@ def bulletin_rows(pair, window):
         out.append({"Level": r.level.title(), "Time (UTC)": f"{r.event_time:%m-%d %H:%M}", "Place": r.place,
                     "Magnitude": round(float(r.magnitude), 1),
                     "Depth (km)": None if pd.isna(r.depth_km) else round(float(r.depth_km)),
+                    "Distance to coast (km)": None if pd.isna(r.distance_to_coast_km) else round(float(r.distance_to_coast_km)),
                     "Past tsunamis within 300 km": "—" if pd.isna(r.history_tsunamis) else int(r.history_tsunamis),
                     "Official bulletin": bulletin, "level_key": r.level})
     return out
 
 
 def bulletin_table(pair, window):
-    columns = ["Level", "Time (UTC)", "Place", "Magnitude", "Depth (km)", "Past tsunamis within 300 km",
+    columns = ["Level", "Time (UTC)", "Place", "Magnitude", "Depth (km)", "Distance to coast (km)",
+               "Past tsunamis within 300 km",
                "Official bulletin"]
     return dash_table.DataTable(
         id="bulletin-table", data=bulletin_rows(pair, window), columns=[{"name": c, "id": c} for c in columns],

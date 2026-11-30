@@ -158,6 +158,8 @@ python3 workshop_1/download_marine_regions.py
 
 The script creates `config/geographic_reference/pacific_maritime_regions.geojson`, which is excluded by `.gitignore`, so the boundaries are not redistributed in this repository. Use `--force` to download them again. The data are *Global Oceans and Seas v1* (Flanders Marine Institute, 2021, CC BY 4.0); see `config/geographic_reference/LICENSE_GOAS_v1.txt`. Run the notebook from the `notebooks/` directory, where its relative paths resolve to the saved samples and geographic file. The geographic section needs several GB of memory, so close other heavy programs before running it.
 
+The Gold layer adds each recent earthquake's distance to the nearest coastline (`distance_to_coast_km`, shown in the dashboard map and table). It uses the Natural Earth 1:10m coastline (public domain), clipped to the Pacific query area and committed as `config/geographic_reference/pacific_coastline_ne10m.geojson`, so no download is needed.
+
 ## Workshop 1 deliverables
 
 - Report: [workshop_1/report/Team8_Workshop1_Tsunami.pdf](workshop_1/report/Team8_Workshop1_Tsunami.pdf) (LaTeX source `Team8_Workshop1_Tsunami.tex`)
