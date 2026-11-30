@@ -1,0 +1,307 @@
+%% Report layout adapted from the Computer Science report template
+%% (Dr Todd R. Jones, University of Reading, based on a template by Dr Varun Ojha),
+%% as required by the course. The template's CS_report.sty settings are included
+%% below so that the whole report lives in this file.
+\documentclass[a4paper,11pt,oneside]{book}
+
+%% ----- Template settings (CS_report.sty) -----
+\usepackage[margin=1.2in]{geometry}
+
+% Sans-serif font
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand*\familydefault{\sfdefault}
+\usepackage{slantsc}
+\usepackage{relsize}
+\usefont{T1}{lmss}{m}{n}\selectfont
+\DeclareFontShape{T1}{lmss}{m}{sc}{<->ssub*lmss/m/n}{}
+
+% Math
+\usepackage{sansmath}
+\sansmath
+\usepackage[cmex10]{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+
+% Code listings
+\usepackage[utf8]{inputenc}
+\usepackage{listings}
+\usepackage{xcolor}
+\definecolor{codegreen}{rgb}{0,0.6,0.1}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codeblue}{rgb}{0.10,0.00,1.00}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{1.0,1.0,1.0}
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{codeblue},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2,
+    frame=none
+}
+\lstset{style=mystyle}
+
+% Figures and tables
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{multirow}
+\usepackage{rotating}
+\usepackage{pdflscape}
+\usepackage{placeins}
+\usepackage{makecell}
+\usepackage{booktabs}
+
+% List of abbreviations
+\usepackage{enumitem}
+\newlist{abbrv}{itemize}{1}
+\setlist[abbrv,1]{label=,labelwidth=1in,align=parleft,itemsep=0.1\baselineskip,leftmargin=!}
+
+% Links and references
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink]{cleveref}
+\definecolor{DarkBlue}{rgb}{0.00,0.00,0.50}
+\hypersetup{colorlinks=true,
+            linkcolor=blue,
+            filecolor=magenta,
+            urlcolor=cyan,
+            citecolor=DarkBlue,
+            pdftitle={Tsunami Monitoring System -- Final Report},
+            }
+
+% Bibliography: the template's numbered style (natbib numbers)
+\usepackage[numbers]{natbib}
+\usepackage[nottoc]{tocbibind}
+\renewcommand{\bibname}{References}
+
+% Appendices
+\usepackage[toc]{appendix}
+
+%% ----- Additions for this report -----
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hypersetup{bookmarksdepth=1}
+\renewcommand{\arraystretch}{1.25}
+% Long file names and code words: allow looser lines and breaks in paths at _ and .
+\setlength{\emergencystretch}{3em}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\_\do\.}
+
+\begin{document}
+
+    \captionsetup[figure]{margin=1.5cm,font=small,name={Figure},labelsep=colon}
+    \captionsetup[table]{margin=1.5cm,font=small,name={Table},labelsep=colon}
+
+    \frontmatter
+
+    % -------------------------------------------------------------------
+    % Title page
+    % -------------------------------------------------------------------
+    \begin{titlepage}
+        \begin{center}
+            \includegraphics[width=3cm]{figures/ud.png}\\[0.5cm]
+            {\LARGE Universidad Distrital Francisco Jos\'e de Caldas\\[0.5cm]
+            School of Engineering -- Computer Engineering Program}\\[2cm]
+
+            \linespread{1.2}\huge {
+                Tsunami Monitoring System\\[0.3cm]
+                \Large Final Project Report
+            }
+            \linespread{1}~\\[2cm]
+
+            {\Large Team 8}\\[0.5cm]
+            {\large
+            \begin{tabular}{ll}
+                Lina Moreno & 20231020133 \\
+                Jaider Avila & 20231020200 \\
+                Gabriela Mart\'inez & 20231020205 \\
+            \end{tabular}}\\[1cm]
+
+            {\large \emph{Professor:} Eng.\ Carlos Andr\'es Sierra, M.Sc.}\\[1cm]
+
+            \large A report submitted for the final project of the course\\
+            \textit{Data Analysis Programming}, Semester 2026-II\\[0.3cm]
+            \small
+            Repository: \url{https://github.com/g8martinezsilva/tsunami-monitoring}\\[0.2cm]
+            Release: \texttt{v1.0-final}
+            \vfill
+
+            \today
+        \end{center}
+    \end{titlepage}
+
+    % -------------------------------------------------------------------
+    % Declaration
+    % -------------------------------------------------------------------
+    \newpage
+    \thispagestyle{empty}
+    \chapter*{\Large Declaration}
+    We, Lina Moreno, Jaider Avila and Gabriela Mart\'inez, of the Computer Engineering Program, Universidad Distrital Francisco Jos\'e de Caldas, confirm that this is our own work and that figures, tables, equations, code snippets and illustrations in this report are original and have not been taken from any other person's work, except where the works of others have been explicitly acknowledged, quoted, and referenced. Data from external sources are cited with their licenses.
+    ~\\[1cm]
+    \begin{flushright}
+    Lina Moreno\\
+    Jaider Avila\\
+    Gabriela Mart\'inez
+
+    \today
+    \end{flushright}
+
+    % -------------------------------------------------------------------
+    % Abstract = executive summary (CourseProject item 1)
+    % -------------------------------------------------------------------
+    \chapter*{Abstract}
+    \addcontentsline{toc}{chapter}{Abstract}
+% TODO (all, last): purpose, methods, results and conclusions in about 250 words, readable without the rest.
+
+    % -------------------------------------------------------------------
+    % Contents, list of figures, list of tables, glossary
+    % -------------------------------------------------------------------
+    \setcounter{tocdepth}{0}
+    \tableofcontents
+    \setcounter{tocdepth}{1}
+    \listoffigures
+    \listoftables
+
+    \chapter*{Glossary and Abbreviations}
+    \chaptermark{Glossary and Abbreviations}
+    \begin{abbrv}
+        \item[Bronze]   Raw files exactly as downloaded, with a manifest per run
+        \item[CAP]      Common Alerting Protocol
+        \item[DAG]      Directed Acyclic Graph (Airflow workflow)
+        \item[EDA]      Exploratory Data Analysis
+        \item[FDSN]     International Federation of Digital Seismograph Networks
+        \item[Gold]     Indicator datasets published for the dashboard (governance and storytelling)
+        \item[HazEL]    NCEI Hazard Event Database (Global Historical Tsunami Database interface)
+        \item[IQR]      Interquartile Range
+        \item[KPI]      Key Performance Indicator
+        \item[NCEI]     NOAA National Centers for Environmental Information
+        \item[NOAA]     National Oceanic and Atmospheric Administration
+        \item[NTWC]     National Tsunami Warning Center (Palmer, Alaska)
+        \item[PTWC]     Pacific Tsunami Warning Center (Honolulu, Hawaii)
+        \item[Silver]   Cleaned, typed Parquet files, one folder per topic
+        \item[USGS]     United States Geological Survey
+        \item[UTC]      Coordinated Universal Time
+        \item[Watermark] Last source timestamp applied for a source; the next incremental run starts after it
+    \end{abbrv}
+
+    \mainmatter
+
+% =====================================================================
+% Structure: the professor's technical-report guideline (Paper-Poster_Guidelines.pdf), with the
+% CourseProject.pdf report contents placed inside it. "CP n" marks each CourseProject item.
+% =====================================================================
+
+\chapter{Introduction}
+% TODO: the hazard (Pacific tsunamis from earthquakes) and why monitoring matters (CP 2).
+% TODO: the functional user, the Pacific monitoring analyst, and the questions they ask (CP 2).
+% Source: Workshop 1 report, chapters 1-2.
+
+\chapter{Literature Review}
+% TODO: existing systems and data: PTWC/NTWC bulletins, USGS feeds and catalog, NOAA/NCEI tsunami database.
+% TODO: methods we build on: medallion architecture, incremental ingestion with watermarks,
+%       record linkage between catalogs, hazard indicators, dashboard design (Okabe-Ito).
+% TODO: the gap our project fills.
+
+\chapter{Objectives}
+% TODO: general objective and 4-6 specific objectives, each one checkable in Chapter 9.
+
+\chapter{Scope}
+% TODO: included: Pacific query area, 2010-2025 history, 10-minute incremental polling, 5 sources.
+% TODO: excluded: forecasting, inundation modelling, issuing warnings.
+
+\chapter{Assumptions}
+% TODO: about the data (source timestamps, USGS ids), the user, and the system (one laptop, Docker).
+
+\chapter{Limitations}
+% TODO: data availability (CAP bulletins only while live), time, hardware (7 GB laptop), relevance level is not a prediction.
+
+\chapter{Methodology}
+\section{Data Sources and Licenses}           % CP 3
+% TODO: one table: source, format, access, update frequency, license.
+\section{System Architecture}                  % CP 4
+% TODO: architecture diagram (Bronze -> Silver -> PostgreSQL -> Gold -> dashboard), Docker services, Airflow DAGs.
+\section{Data Model}                           % CP 5
+% TODO: ER diagram, canonical event + domain tables; full dictionary in Appendix A.
+\section{Historical and Incremental Ingestion} % CP 6
+% TODO: historical load, 10-minute polling, watermarks, change detection, retries, recovery.
+\section{Data Quality}                         % CP 7
+% TODO: validation, quarantine, missing-value strategy per field, duplicates, outliers.
+\section{Event Identification}                 % CP 8
+% TODO: matching rule v2 (caused_by, reports_on, identity_candidate), identity groups.
+\section{Analytical Methods and Hazard Indicator} % CP 9
+% TODO: temporal and geographic analysis, historical vs current (Poisson), Tsunami Relevance Level.
+\section{Dashboard}                            % CP 10
+% TODO: one app on port 8050 with two tabs; design decisions from Workshop 4.
+
+\chapter{Implementation and Results}            % CP 11
+\section{System in Operation}
+% TODO: end-to-end run evidence (Airflow, ingestion runs, Gold publication).
+\section{Automated Tests}
+% TODO: test philosophy, counts per area and results (pytest in the venv, Spark and DB tests in the image).
+\section{Data Quality Results}
+% TODO: null, duplicate, schema and outlier rates from the final Gold publication.
+\section{Event Matching Evaluation}
+% TODO (Jaider): hand-checked sample, precision.
+\section{Hazard Indicator Validation and Sensitivity}
+% TODO: validation against NOAA tsunamis and the sensitivity table.
+\section{Failure Recovery}
+% TODO (Lina): failed run, watermark unchanged, retry without duplicates.
+\section{Dashboard}
+% TODO: screenshots of both tabs and the usability review.
+
+\chapter{Discussion}
+% TODO: how the results meet each objective; technical challenges; scalability; improvements.
+\section{Lessons Learned}                      % CP 12
+% TODO: what we would keep and change, across the four workshops.
+
+\chapter{Conclusion}
+% TODO: main findings and future work (CP 12).
+
+% ---------------------------------------------------------------------
+% References
+% ---------------------------------------------------------------------
+\begin{thebibliography}{99}
+\bibitem{courseproject} Sierra, C. A. \emph{Course Project}. Data Analysis Programming, Semester 2026-I. Universidad Distrital Francisco Jos\'e de Caldas. Course handout.
+% TODO: sources, standards and tools cited in the chapters (reuse the workshop reports' entries).
+\end{thebibliography}
+
+    \begin{appendices}
+
+\chapter{Data Dictionary}
+% TODO (Lina): one table per database table and Gold dataset: column, type, unit, source field, transformation.
+
+\chapter{Running the System}
+From the repository root, with Docker Compose:
+\begin{lstlisting}[language=bash,numbers=none]
+docker compose up -d                   # PostgreSQL and Airflow (http://localhost:8080)
+docker compose up -d dashboard         # monitoring dashboard (http://localhost:8050)
+\end{lstlisting}
+
+Or with the project virtual environment:
+\begin{lstlisting}[language=bash,numbers=none]
+pip install -r requirements.txt
+python ingest.py --mode historical
+python ingest.py --mode incremental
+python ingest.py --mode status
+python -m dashboard.app
+python -m pytest
+\end{lstlisting}
+
+    \end{appendices}
+
+\end{document}
