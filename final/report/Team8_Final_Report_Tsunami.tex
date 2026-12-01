@@ -281,9 +281,227 @@ The relevance level depends on three choices from Workshop~1: the magnitude band
 
 The course asks for one monitoring dashboard at \texttt{localhost:8050}, while Workshop~4 delivered two applications (governance on 8050, storytelling on 8051). The final system serves both as tabs of a single Plotly Dash application~\cite{dash} (\path{dashboard/app.py}). The first tab, \emph{What is happening in the Pacific?}, is the storytelling view for the monitoring analyst; the second, \emph{Data governance}, is the data-health view for the data team. A shared frame (\path{dashboard/shell.py}) draws the header with the time of the Gold publication on screen, holds a single \emph{Refresh data} button and keeps one copy of the newest complete Gold pair in memory for both tabs. When Refresh finds a newer pair, it updates a store that both views listen to, and each view redraws everything; changing the time window or the source filter redraws only the charts that depend on it. Both views still read only the Gold Parquet files, and each can still run on its own. The recent-earthquake map and table add the distance to the coast.
 
-\chapter{Implementation and Results}            % CP 11
+\chapter{Implementation and Results}% CP 11
 \section{System in Operation}
-% TODO: end-to-end run evidence (Airflow, ingestion runs, Gold publication).
+\label{sec:system_operation}
+
+The tsunami monitoring system was deployed locally using Docker
+Compose, with Apache Airflow responsible for workflow orchestration
+and PostgreSQL/PostGIS for persistent storage of normalized
+observations and ingestion metadata. The analytical layer uses
+PySpark to consolidate Silver snapshots and publish the Gold
+datasets consumed by the monitoring dashboard.
+
+The operational evaluation combines historical ingestion,
+scheduled incremental processing, database persistence, and
+analytical publication. The evaluation cutoff corresponds to
+December 2, 2026, at \textbf{PENDING} (UTC-5).
+
+\subsection{Historical and Incremental Ingestion}
+
+The initial ingestion populated the database with historical
+tsunami and earthquake observations, together with initial
+real-time earthquake and warning-center records.
+
+Subsequent incremental executions incorporated new observations
+and processed revisions of previously stored records.
+
+Table~\ref{tab:operational_observations} presents the evolution
+of the canonical database by source.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Observation growth by source.}
+    \label{tab:operational_observations}
+    \begin{tabularx}{\textwidth}{@{}Yrrr@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Initial} &
+        \textbf{New} &
+        \textbf{Final} \\
+        \midrule
+        NOAA HazEL     & 221   & PENDING & PENDING \\
+        USGS FDSN      & 1,929 & PENDING & PENDING \\
+        USGS Real-time & 486   & PENDING & PENDING \\
+        NTWC           & 1     & PENDING & PENDING \\
+        PTWC           & 1     & PENDING & PENDING \\
+        \midrule
+        \textbf{Total} & \textbf{2,638} &
+        \textbf{PENDING} & \textbf{PENDING} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The number of stored observations increased from 2,638 to
+\textbf{PENDING}, representing a growth of approximately
+\textbf{PENDING}\%.
+
+% TODO: Identify the sources contributing the most new observations.
+
+These counts represent source observations rather than
+distinct physical events. Multiple warning-center messages
+may refer to the same earthquake or tsunami.
+
+\subsection{Workflow Execution Results}
+
+Apache Airflow manages historical extraction, scheduled
+incremental ingestion, Silver processing, USGS catalog
+reconciliation, and Gold publication workflows.
+
+Table~\ref{tab:operational_dags} summarizes the recorded
+DAG executions during the operational evaluation.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Recorded Airflow DAG executions.}
+    \label{tab:operational_dags}
+    \begin{tabularx}{\textwidth}{@{}Yrr@{}}
+        \toprule
+        \textbf{DAG} &
+        \textbf{Successful} &
+        \textbf{Failed} \\
+        \midrule
+        \path{bronze_ingestion} &
+        PENDING & PENDING \\
+        \path{incremental_ingestion} &
+        PENDING & PENDING \\
+        \path{silver_processing} &
+        PENDING & PENDING \\
+        \path{usgs_fdsn_reconciliation} &
+        PENDING & PENDING \\
+        \path{gold_processing} &
+        PENDING & PENDING \\
+        \midrule
+        \textbf{Total} &
+        \textbf{PENDING} & \textbf{PENDING} \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+% TODO: Interpret the final DAG execution results.
+
+The local deployment experienced periods of inactivity due
+to computer shutdowns and subsequent restarts. Therefore,
+recorded successful executions should not be interpreted
+as evidence of uninterrupted system availability.
+
+% TODO: Include final Airflow screenshot and its description.
+
+\subsection{Ingestion Audit and Persistence}
+
+The ingestion audit trail provides evidence of the system's
+behavior at the individual source level.
+
+Unlike Airflow DAG executions, ingestion runs represent
+database loading operations associated with specific sources.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Accumulated ingestion audit results.}
+    \label{tab:operational_audit}
+    \begin{tabularx}{\textwidth}{@{}Yr@{}}
+        \toprule
+        \textbf{Indicator} & \textbf{Value} \\
+        \midrule
+        Historical source loads       & PENDING \\
+        Incremental source loads      & PENDING \\
+        Total successful source loads & PENDING \\
+        New incremental observations  & PENDING \\
+        Updated observations          & PENDING \\
+        Unchanged records processed   & PENDING \\
+        Rejected records processed    & PENDING \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Repeated processing of observations obtained from overlapping
+source responses is handled through the canonical observation
+identity, defined by the combination of source and external
+identifier.
+
+Existing observations are updated when their content changes,
+while unchanged observations do not generate additional
+canonical records.
+
+Persistent watermarks allow subsequent executions to continue
+processing source revisions without resetting the ingestion
+state.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Committed source watermarks at the evaluation cutoff.}
+    \label{tab:operational_watermarks}
+    \begin{tabularx}{\textwidth}{@{}YYr@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Watermark (UTC)} &
+        \textbf{Run ID} \\
+        \midrule
+        NOAA HazEL     & Not applicable & PENDING \\
+        USGS FDSN      & PENDING        & PENDING \\
+        USGS Real-time & PENDING        & PENDING \\
+        NTWC           & PENDING        & PENDING \\
+        PTWC           & PENDING        & PENDING \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+NOAA HazEL does not require an incremental watermark in
+the current historical ingestion strategy. The remaining
+watermarks represent committed source timestamps according
+to the ingestion rules of each provider.
+
+An older watermark does not necessarily indicate a pipeline
+failure, since a source may not have published any new or
+modified observations.
+
+% TODO: Interpret the final ingestion audit results.
+% TODO: Verify observation counts and absence of duplicate keys.
+% TODO: Document persistence after deployment of the final version.
+
+\subsection{Gold Publication and Dashboard Integration}
+
+The Gold processing workflow consolidates Silver observations
+and combines them with database and orchestration metadata
+to produce two analytical datasets: Governance and Storytelling.
+
+The Gold publication selected for the final evaluation is
+identified by the timestamp \textbf{PENDING} (UTC).
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Gold analytical publication results.}
+    \label{tab:operational_gold}
+    \begin{tabularx}{\textwidth}{@{}Yrr@{}}
+        \toprule
+        \textbf{Dataset} &
+        \textbf{Rows} &
+        \textbf{Size} \\
+        \midrule
+        Governance   & PENDING & PENDING \\
+        Storytelling & PENDING & PENDING \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The integrated monitoring application presents both analytical
+views as tabs of a single dashboard, including the
+distance-to-coast attribute for recent earthquakes.
+
+% TODO: Verify the final Gold publication.
+% TODO: Compare consolidated observation counts with PostgreSQL.
+% TODO: Verify dashboard operation at localhost:8050.
+% TODO: Verify the distance-to-coast attribute.
+% TODO: Describe the dashboard refresh validation.
+% TODO: Reference the final dashboard screenshots.
+% TODO: Reference operational evidence files.
+% TODO: Summarize the end-to-end validation results.
+
 \section{Automated Tests}
 % TODO: results of the database tests and the full image run before the final tag.
 
