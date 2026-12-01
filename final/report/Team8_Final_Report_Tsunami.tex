@@ -372,7 +372,144 @@ History radius & 500 km & 1,007 & 93.25 & 1.64 \\
 
 The magnitude bands are the parameter that matters. Moving them down by half a unit raises the share of tsunami-linked earthquakes that get attention to 97.5\%, but the share of other earthquakes rated HIGH grows more than six times, to 9.3\%, which would make HIGH much less informative. Moving them up by half a unit almost removes false HIGH ratings but misses about one tsunami-linked earthquake in three. The depth limit hardly matters, because most strong Pacific earthquakes are shallower than 50~km. A wider history radius gains a few points of recall at a small cost. The baseline therefore sits at a balanced point, and the analysis supports keeping it. The table comes from the frozen data on one computer; since the 2010--2025 catalog and the accepted links (163) do not change with the incremental runs, the final run should reproduce it.
 \section{Failure Recovery}
-% TODO (Lina): failed run, watermark unchanged, retry without duplicates.
+\label{sec:failure_recovery}
+
+The system implements a transactional recovery mechanism to 
+preserve data consistency during ingestion failures. Each source 
+is loaded within an independent PostgreSQL transaction, which 
+includes the observation records, ingestion metadata, and 
+watermark updates. If an error occurs, the transaction is rolled 
+back, preventing partial updates and premature watermark 
+advancement.
+
+\subsection{Experimental Setup}
+
+Three controlled experiments were conducted on December 1, 2026,
+using pytest, Python 3.14.8, and an isolated PostgreSQL/PostGIS
+test database. Recorded source fixtures were used instead of live
+external requests to ensure reproducibility and avoid interference
+with the operational monitoring pipeline.
+
+The experiments evaluated transactional recovery, ingestion
+idempotency, and isolation of external source failures.
+
+\subsection{FR-01: Transactional Recovery and Watermark Preservation}
+
+A USGS earthquake observation was initially loaded into the
+database. A temporary database constraint was then introduced
+to force a failure during the watermark update.
+
+A revised version of the earthquake, with a synthetic magnitude
+of 8.80 and a source revision timestamp one hour later than the
+original, was submitted to the ingestion process.
+
+The experiment verified that:
+
+\begin{itemize}
+    \item The simulated failure raised a database exception.
+    \item The original earthquake magnitude and content hash
+    remained unchanged.
+    \item The watermark and last successful ingestion run
+    identifier were preserved.
+    \item No partial ingestion run was committed.
+\end{itemize}
+
+After removing the artificial constraint, the same revision
+was submitted again. The observation was successfully updated,
+and the watermark advanced to the new revision timestamp.
+
+A subsequent replay of the same revision was classified as
+unchanged, while the database retained exactly one event record.
+
+These results demonstrate that the ingestion process can recover
+from a transactional failure without introducing duplicate
+observations.
+
+\subsection{FR-02: Idempotency and Revision Handling}
+
+The second experiment evaluated repeated ingestion and the
+handling of observation revisions.
+
+An existing USGS observation was submitted multiple times,
+including identical records, business field modifications,
+metadata-only revisions, and older source versions.
+
+The experiment confirmed that identical observations did not
+generate additional records, valid modifications were applied
+to existing observations, and outdated revisions did not
+overwrite newer information.
+
+Additionally, a previously unseen earthquake with a source
+revision timestamp older than the current watermark was
+accepted without moving the watermark backwards.
+
+This behavior allows the pipeline to process overlapping
+incremental downloads while preserving observation identity
+and revision consistency.
+
+\subsection{FR-03: External Source Failure Isolation}
+
+The third experiment simulated the unavailability of the
+National Tsunami Warning Center (NTWC) source.
+
+The ingestion command reported the source failure through
+an error log and returned a non-zero exit status. However,
+the available USGS real-time earthquake observation was
+successfully processed and committed.
+
+The database contained the USGS observation and its ingestion
+state, while no ingestion state was created for the unavailable
+NTWC source.
+
+This result demonstrates that an external source failure does
+not necessarily prevent the ingestion of available data from
+other providers.
+
+\subsection{Experimental Results}
+
+Table~\ref{tab:failure_recovery_results} summarizes the results
+of the controlled recovery experiments.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Failure recovery experimental results.}
+    \label{tab:failure_recovery_results}
+    \begin{tabularx}{\textwidth}{@{}lYlc@{}}
+        \toprule
+        \textbf{ID} & \textbf{Experiment} &
+        \textbf{Result} & \textbf{Time (s)} \\
+        \midrule
+        FR-01 & Transactional rollback, watermark
+        preservation, and recovery & Passed & 1.06 \\
+        FR-02 & Idempotency and revision handling
+        & Passed & 1.03 \\
+        FR-03 & External source failure isolation
+        & Passed & 1.20 \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+All three selected experiments passed successfully. The results
+provide evidence that the ingestion pipeline preserves
+transactional consistency, supports safe retries, and handles
+individual source failures under the tested conditions.
+
+These experiments do not establish uninterrupted availability
+or recovery from every possible infrastructure failure.
+Extended outages, storage corruption, and failures affecting
+multiple infrastructure components remain outside the scope
+of this evaluation.
+
+The automated tests are available in
+\path{tests/test_workshop3_postgresql.py} and
+\path{tests/test_workshop3_cli.py}.
+
+The complete pytest outputs are preserved in the repository
+under
+\href{https://github.com/g8martinezsilva/tsunami-monitoring/tree/feat/final-project/final/evidence/failure_recovery}
+{final/evidence/failure\_recovery}.
+
 \section{Dashboard}
 % TODO: screenshots of both tabs and the usability review.
 

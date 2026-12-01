@@ -6,6 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
+from decimal import Decimal
 
 import psycopg2
 from psycopg2 import sql
@@ -159,3 +160,30 @@ class PostgreSQLTests(PostgreSQLTestCase):
             FROM event e JOIN earthquake q USING (event_id)
             JOIN ingestion_state s ON e.source = s.source_id
         """))
+
+        # Remove the simulated failure.
+        self.query(
+            "ALTER TABLE ingestion_state DROP CONSTRAINT fail_watermark"
+        )
+
+        # Retry the failed revision.
+        result = self.ingest(after)
+        self.assertEqual(result["updated"], 1)
+
+        # Verify successful recovery and watermark advancement.
+        self.assertEqual(
+        self.query("SELECT magnitude FROM earthquake"),
+        [(Decimal("8.80"),)]
+        )
+        self.assertEqual(
+            self.query("SELECT watermark::timestamptz FROM ingestion_state"),
+            [(revision,)]
+        )
+
+        # Replay the same revision to verify idempotency.
+        replay = self.ingest(after)
+        self.assertEqual(replay["unchanged"], 1)
+        self.assertEqual(
+            self.query("SELECT count(*) FROM event"),
+            [(1,)]
+        )

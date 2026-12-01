@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.8, pytest-9.2.0, pluggy-1.7.0 -- /home/linmonp/tsunami-final/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/linmonp/tsunami-final
+configfile: pytest.ini
+collecting ... collected 6 items / 5 deselected / 1 selected
+
+tests/test_workshop3_cli.py::CLIIngestionTests::test_source_failure_returns_error_and_loads_other_sources PASSED [100%]
+
+======================= 1 passed, 5 deselected in 1.20s ========================
