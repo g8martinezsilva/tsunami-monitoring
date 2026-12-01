@@ -249,7 +249,17 @@ The command-line ingestion (\texttt{ingest.py}) writes one JSON object per line.
 \section{Data Quality}                         % CP 7
 % TODO: validation, quarantine, missing-value strategy per field, duplicates, outliers.
 \section{Event Identification}                 % CP 8
-% TODO: matching rule v2 (caused_by, reports_on, identity_candidate), identity groups.
+The five sources describe related events with separate records, so the database does not merge them by name. Version~2 of the matching rule (\path{src/matching.py}, thresholds in the \path{event_matching} block of \path{config/sources.yaml}) creates reviewable relations between records. Its main relation, \path{caused_by}, links a NOAA HazEL tsunami to the USGS earthquake that caused it. A tsunami takes part when its NOAA cause code involves an earthquake (codes 1 to 5, which include questionable and mixed causes) and its event validity, when recorded, is above zero. An earthquake becomes a \emph{candidate} only if it satisfies the time, distance and magnitude conditions together.
+
+\paragraph{Time window.} When NOAA gives the origin time to the second, the earthquake must have occurred within 900~s (15~minutes) before or after it. When NOAA gives only the minute, the hour or the day, the window is that whole interval, with an exclusive upper bound, and no timestamp is invented for the stored record. NOAA clock values are read as UTC, an assumption made in Workshop~1.
+
+\paragraph{Distance.} The epicentres reported by NOAA and USGS must be at most 100~km apart, measured by PostGIS on geographic coordinates.
+
+\paragraph{Magnitude.} The earthquake magnitude reported by NOAA and the USGS magnitude may differ by at most 0.5. When NOAA reports no magnitude, a record dated to the minute or better can still produce a candidate, but a record dated only to the hour or the day cannot.
+
+\paragraph{Acceptance and several candidates.} A relation is \emph{accepted} automatically only when the tsunami has exactly one candidate and the evidence is strong: the NOAA cause is an earthquake (code~1), the tsunami is probable or definite (validity 3 or 4), the full origin times differ by at most 120~s, the epicentres are at most 25~km apart and both magnitudes are present and agree within 0.5. Any other candidate is stored as \emph{pending}. If several distinct USGS identifiers qualify, all of them stay pending, even when one of them is strong, so the rule never chooses between competing earthquakes. A real-time record and a catalog record with the same USGS identifier count as one candidate.
+
+\paragraph{Reassessment and other relations.} Each run reassesses the automatic relations: contradictory new data reject a relation, missing data return it to pending, and manual decisions are never overwritten. The same engine links NTWC and PTWC bulletins to earthquakes (\path{reports_on}), with a window of 120~s around the origin time in the CAP message, 100~km and 0.5 magnitude units; automatic acceptance also requires 25~km and the same magnitude type. Finally, a real-time and a catalog record with the same USGS identifier form an \path{identity_candidate}; once accepted without conflicts, both records join one identity group (\path{event_group}) and are kept. An accepted relation means that the evidence meets the project rule; it is not an independent scientific attribution.
 \section{Analytical Methods and Hazard Indicator} % CP 9
 % TODO: temporal and geographic analysis, historical vs current (Poisson), Tsunami Relevance Level.
 
@@ -302,7 +312,32 @@ On 30 November 2026, \texttt{python -m pytest} in the project environment passed
 \section{Data Quality Results}
 % TODO: null, duplicate, schema and outlier rates from the final Gold publication.
 \section{Event Matching Evaluation}
-% TODO (Jaider): hand-checked sample, precision.
+The evaluation covers the \path{caused_by} relations of the 2010--2025 history: 163 accepted relations and 14 pending relations (on 12 tsunamis, because two of them have two candidates). We reviewed a random sample of 30 accepted relations, all 14 pending relations and the nine unlinked tsunamis with an earthquake cause (code~1) listed for review. For each relation we compared the date and time, location and magnitude of the NOAA record with those of the USGS record. The 44 relations were reviewed by hand on the event pages and cross-checked against the HazEL and USGS catalog downloads of 17 November 2026 kept in Bronze, which supplied the NOAA magnitude; both reviews gave the same verdicts. A relation is \emph{correct} when the tsunami record belongs to that earthquake, \emph{incorrect} when it belongs to another one, and \emph{doubtful} when the records cannot decide. The files are \path{final/evidence/matching_sample.csv} and \path{final/evidence/matching_unlinked_tsunamis.csv}.
+
+\begin{table}[H]
+\centering
+\caption{Review of \texttt{caused\_by} relations, rule version~2}
+\label{tab:matching-eval}
+\begin{tabularx}{\textwidth}{Yrrrr}
+\toprule
+Group reviewed & Relations & Correct & Incorrect & Doubtful \\
+\midrule
+Accepted (random sample of 30 out of 163) & 30 & 30 & 0 & 0 \\
+\midrule
+Pending: two candidates & 4 & 2 & 2 & 0 \\
+Pending: mixed NOAA cause\textsuperscript{a} & 5 & 5 & 0 & 0 \\
+Pending: questionable tsunami (validity 2) & 5 & 5 & 0 & 0 \\
+Pending, total & 14 & 12 & 2 & 0 \\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+{\footnotesize \textsuperscript{a} Earthquake with landslide or volcano; one of the five also has validity 2.}
+\end{table}
+
+The precision of the accepted relations in the sample is $30/30 = 100\%$; the 95\% Wilson score interval for a sample of this size starts at 88.6\%, so the result does not show that all 163 accepted relations are correct. Of the 14 pending relations, 12 (85.7\%) point to the correct earthquake. All 9 reviewed unlinked tsunamis have a NOAA magnitude below 6 (4.1 to 5.8), while the historical USGS catalog of the project holds only $M\ge6$, and it has no earthquake within two days and 500~km of any of them. These 9 missing links are therefore explained by the catalog threshold, and we found no matching error among them.
+
+The results show a conservative rule: no wrong link was found among the accepted relations, at the price of holding back correct ones. The two incorrect relations are the second candidate of an earthquake pair a few minutes apart or less (Kermadec Islands, 23 June 2014, and off Sanriku, 9 March 2011), which is the case that the single-candidate condition is meant to protect; in both pairs the correct earthquake differs from the NOAA time by less than 1~s and the other one by more than 100~s. Ten other pending relations were held because of the NOAA cause or validity. Their earthquake is the right one, but for validity~2 the doubt concerns the tsunami itself, so manual review remains reasonable. Preferring a candidate that is far closer in time, or accepting mixed causes, could be tested in a later rule version; 14 cases are too few to justify the change now. These figures also have a limit: NOAA often carries the same origin as USGS (20 of the 30 accepted pairs are less than 0.1~km apart), and the review uses the same fields as the rule. It confirms that each link joins records of the same earthquake, not the physical cause of the wave, and the catalog threshold leaves tsunamis from earthquakes below magnitude 6 outside the historical linkage.
 \section{Hazard Indicator Validation and Sensitivity}
 % TODO: validation against NOAA tsunamis (Workshop 1 method, final numbers).
 \label{sec:sensitivity}
