@@ -1,0 +1,837 @@
+% Appendix fragment for Team8_Final_Report_Tsunami.tex.
+% Replace the existing Data Dictionary chapter and its TODO with \input{data_dictionary}.
+% Requires longtable, booktabs, array (via tabularx), hyperref, already loaded by the report.
+\chapter{Data Dictionary}
+\label{app:data-dictionary}
+
+This appendix describes the implemented PostgreSQL/PostGIS schema and the two Gold Parquet datasets of the final system. The SQL definitions (\path{sql/01_schema.sql}, \path{sql/02_reference_data.sql} and \path{sql/03_workshop3.sql}) are authoritative for storage types and constraints; \path{src/silver.py} and \path{src/load.py} define source mappings and persistence. The initial conceptual mapping and earlier design can be consulted in the \href{https://github.com/g8martinezsilva/tsunami-monitoring/blob/v1.0-workshop4/workshop_1/mapping.md}{Workshop 1 mapping} and the \href{https://github.com/g8martinezsilva/tsunami-monitoring/tree/v1.0-workshop4/workshop_3}{Workshop 3 deliverables}. This appendix documents the final implementation rather than repeating the history of those changes.
+
+\section{Conventions}
+PK denotes a primary key, FK a foreign key, NN a non-null constraint and UQ a unique constraint. PostgreSQL fields without NN or PK are nullable unless otherwise stated. UTC is the time reference; coordinates use WGS84 decimal degrees. Magnitudes retain their reported magnitude type and are not physical units of length. A dash denotes a non-applicable unit. Gold types are Spark SQL types, and Gold rows are sparse: a null in a field that does not apply to the row's metric is not itself a data-quality failure. Counts of observations refer to source records, not necessarily distinct physical events.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{2pt}
+\setlength{\LTleft}{0pt}
+\setlength{\LTright}{0pt}
+\renewcommand{\arraystretch}{1.15}
+
+\section{Source and Ingestion Metadata}
+
+\subsection*{source}
+
+One row per configured provider or feed.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Source registry data dictionary}\label{tab:dict-source}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{source_id} & TEXT; PK & -- & sources.yaml & Configured identifier: noaa\_\allowbreak{}hazel, usgs\_\allowbreak{}fdsn, usgs\_\allowbreak{}realtime, ntwc or ptwc. \\
+
+\path{name} & TEXT; NN & -- & Source metadata & Human-readable provider name. \\
+
+\path{url} & TEXT; NN & -- & Source metadata & Configured API or feed endpoint. \\
+
+\path{format} & TEXT; NN & -- & Source metadata & Input serialization format. \\
+
+\path{license} & TEXT; NN & -- & Source metadata & Stored license or usage statement. \\
+
+\end{longtable}
+
+
+\subsection*{ingestion\_run}
+
+One row per source load attempt; counts refer to the load, not Airflow DAG runs.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Ingestion audit data dictionary}\label{tab:dict-ingestion-run}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{run_id} & BIGINT; PK & -- & Generated & Identity assigned by PostgreSQL. \\
+
+\path{source_id} & TEXT; FK; NN & -- & source.source\_\allowbreak{}id & Source being loaded. \\
+
+\path{mode} & TEXT; NN & -- & CLI / manifest & historical or incremental. \\
+
+\path{started_at} & TIMESTAMPTZ; NN & UTC & Database clock & Start of the load attempt; defaults to now(). \\
+
+\path{finished_at} & TIMESTAMPTZ & UTC & Database clock & Completion time, when recorded. \\
+
+\path{status} & TEXT; NN & -- & Loader & running, success or failed. \\
+
+\path{read_count} & INTEGER; NN & records & Loader counters & Number of input observations and rejections considered by the load. \\
+
+\path{accepted_count} & INTEGER; NN & records & Loader counters & New source observations inserted. \\
+
+\path{updated_count} & INTEGER; NN & records & Loader counters & Existing observations with business-content changes. \\
+
+\path{unchanged_count} & INTEGER; NN & records & Loader counters & Observations read without a new insertion, business update or rejection. \\
+
+\path{rejected_count} & INTEGER; NN & records & Loader counters & Rejected input records counted by the load. \\
+
+\path{input_references} & JSONB; NN & -- & Bronze manifest & List of input Bronze references; defaults to an empty array. \\
+
+\end{longtable}
+
+
+\subsection*{ingestion\_state}
+
+One row per source with a recorded load state.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Committed ingestion state data dictionary}\label{tab:dict-ingestion-state}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{source_id} & TEXT; PK, FK & -- & source.source\_\allowbreak{}id & Source whose progress is tracked. \\
+
+\path{watermark} & TEXT & UTC time & USGS updated / CAP sent & ISO-formatted latest committed revision or issue time; retains the previous value if no newer value is available. HazEL has no revision watermark in this loader. \\
+
+\path{last_successful_run_id} & BIGINT; FK & -- & ingestion\_\allowbreak{}run.run\_\allowbreak{}id & Points to the successful load that committed the state. \\
+
+\end{longtable}
+
+
+\subsection*{rejected\_record}
+
+Stores invalid source inputs with their reason and lineage.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Quarantine data dictionary}\label{tab:dict-rejected-record}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{rejection_id} & BIGINT; PK & -- & Generated & Database identity. \\
+
+\path{source_id} & TEXT; FK; NN & -- & source.source\_\allowbreak{}id & Provider of rejected input. \\
+
+\path{run_id} & BIGINT; FK; NN & -- & ingestion\_\allowbreak{}run.run\_\allowbreak{}id & Load that recorded the rejection. \\
+
+\path{external_id} & TEXT & -- & Source identifier & Original identifier if available. \\
+
+\path{reason} & TEXT; NN & -- & Silver / loader & Validation failure description. \\
+
+\path{raw_reference} & JSONB; NN & -- & Bronze file / locator & Reference to the original rejected record; not a copy of its full payload. \\
+
+\path{rejected_at} & TIMESTAMPTZ; NN & UTC & Database clock & Time of quarantine insertion. \\
+
+\end{longtable}
+
+
+\section{Canonical Event Model}
+
+\subsection*{event\_group}
+
+Groups source observations identified as the same real-world event, without merging their original rows.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Event identity group data dictionary}\label{tab:dict-event-group}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{event_group_id} & BIGINT; PK & -- & Generated & Database identity. \\
+
+\path{event_type} & TEXT; NN & -- & event.event\_\allowbreak{}type & earthquake, tsunami or bulletin. \\
+
+\path{evidence_reference} & TEXT & -- & Matching evidence & Reference or description supporting identity grouping. \\
+
+\end{longtable}
+
+
+\subsection*{event}
+
+One row per unique (source, external\_id), preserving source identity and provenance.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Canonical observation data dictionary}\label{tab:dict-event}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{event_id} & BIGINT; PK & -- & Generated & Stable database identity retained on updates. \\
+
+\path{source} & TEXT; FK; NN & -- & source.source\_\allowbreak{}id & Identifies the actual source of the observation. \\
+
+\path{external_id} & TEXT; NN & -- & HazEL id / USGS id / CAP identifier & Original source identifier; unique together with source. \\
+
+\path{event_group_id} & BIGINT; FK & -- & event\_\allowbreak{}group.event\_\allowbreak{}group\_\allowbreak{}id & Identity group when established; otherwise null. \\
+
+\path{event_type} & TEXT; NN & -- & Loader & earthquake, tsunami or bulletin; used by domain foreign keys. \\
+
+\path{timestamp} & TIMESTAMPTZ & UTC & USGS time / NOAA clock / CAP sent & Origin time for earthquakes, reported event time for tsunamis, issue time for bulletins. Partial NOAA times remain null. \\
+
+\path{event_date} & DATE & UTC date & NOAA year, month, day / timestamp & Known NOAA calendar date or date extracted from the full timestamp. \\
+
+\path{known_hour} & SMALLINT & hour & NOAA hour & Preserves known hour (0--23); loader leaves null for other types. \\
+
+\path{known_minute} & SMALLINT & minute & NOAA minute & Preserves known minute (0--59); loader leaves null for other types. \\
+
+\path{time_precision} & TEXT & -- & NOAA clock components / loader & day, hour, minute, second or subsecond; loader assigns subsecond for earthquakes and second for bulletins. \\
+
+\path{latitude} & DOUBLE PRECISION & deg & HazEL latitude / FDSN latitude / GeoJSON coordinates[1] / CAP EventLatLon & WGS84 latitude; valid range -90 to 90, missing retained where permitted. \\
+
+\path{longitude} & DOUBLE PRECISION & deg & HazEL longitude / FDSN longitude / GeoJSON coordinates[0] / CAP EventLatLon & Normalized WGS84 longitude in [-180,180]. \\
+
+\path{severity} & TEXT & see scale & USGS mag / HazEL maxWaterHeight / CAP severity & Magnitude or height converted to text; CAP category preserved. \\
+
+\path{severity_scale} & TEXT & -- & Loader & earthquake\_\allowbreak{}magnitude, tsunami\_\allowbreak{}max\_\allowbreak{}water\_\allowbreak{}height or cap\_\allowbreak{}severity. \\
+
+\path{severity_unit} & TEXT & -- & Loader & m for tsunami height; null for earthquake magnitude and CAP severity. \\
+
+\path{raw_reference} & JSONB; NN & -- & Silver lineage & JSON containing bronze\_\allowbreak{}file, locator and external\_\allowbreak{}id. \\
+
+\path{content_hash} & TEXT & -- & Normalized business fields & Deterministic content hash recomputed by loader for change detection. \\
+
+\path{in_pacific_ocean} & BOOLEAN & -- & Geographic design & Reserved geographic classification; not populated by the current canonical loader. \\
+
+\path{in_pacific_scope} & BOOLEAN & -- & Geographic design & Reserved project-scope flag; not populated by the current canonical loader. \\
+
+\path{geom} & GEOMETRY(Point,4326) & WGS84 & longitude, latitude & Stored generated PostGIS point if both coordinates exist; otherwise null. \\
+
+\path{inserted_at} & TIMESTAMPTZ; NN & UTC & Database clock & Original insertion time. \\
+
+\path{updated_at} & TIMESTAMPTZ; NN & UTC & Database clock & Insertion time or time of business-content update. \\
+
+\end{longtable}
+
+
+\subsection*{event\_relation}
+
+Directed links; unique on (from\_event\_id, to\_event\_id, relation\_type); self-links are prohibited.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Event relations data dictionary}\label{tab:dict-event-relation}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{relation_id} & BIGINT; PK & -- & Generated & Database identity. \\
+
+\path{from_event_id} & BIGINT; FK; NN & -- & event.event\_\allowbreak{}id & Origin of directed relation, e.g. tsunami or bulletin. \\
+
+\path{to_event_id} & BIGINT; FK; NN & -- & event.event\_\allowbreak{}id & Target observation, typically an earthquake. \\
+
+\path{relation_type} & TEXT; NN & -- & Matching engine & identity\_\allowbreak{}candidate, caused\_\allowbreak{}by or reports\_\allowbreak{}on. \\
+
+\path{review_status} & TEXT; NN & -- & Matching / review & pending, accepted or rejected; defaults to pending. \\
+
+\path{evidence_reference} & TEXT & -- & Matching evidence & Evidence supporting or qualifying the relation. \\
+
+\end{longtable}
+
+
+\section{Hazard-Specific Domain Tables}
+
+\subsection*{earthquake}
+
+One detail row per earthquake observation; composite foreign key enforces the event type.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Earthquake details data dictionary}\label{tab:dict-earthquake}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{event_id} & BIGINT; PK, FK & -- & event.event\_\allowbreak{}id & References canonical earthquake. \\
+
+\path{event_type} & TEXT; NN; FK & -- & Loader & Fixed earthquake; part of composite foreign key. \\
+
+\path{magnitude} & NUMERIC(4,2) & scale & USGS mag & Normalized numeric magnitude, with type retained separately. \\
+
+\path{magnitude_type} & TEXT & -- & USGS magType & Original magnitude scale designation. \\
+
+\path{depth_km} & DOUBLE PRECISION & km & FDSN depth / GeoJSON coordinates[2] & Numeric focal depth. \\
+
+\path{place} & TEXT & -- & USGS place & Original place description. \\
+
+\path{status} & TEXT & -- & USGS status & Source review status. \\
+
+\path{source_updated_at} & TIMESTAMPTZ & UTC & USGS updated & Revision timestamp, parsed from CSV or epoch milliseconds in GeoJSON. \\
+
+\path{tsunami_bulletin_flag} & BOOLEAN & -- & GeoJSON properties.tsunami & Boolean source flag; a bulletin may exist, not a confirmed tsunami. FDSN is null. \\
+
+\end{longtable}
+
+
+\subsection*{tsunami\_event}
+
+One detail row per HazEL tsunami observation.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Historical tsunami details data dictionary}\label{tab:dict-tsunami-event}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{event_id} & BIGINT; PK, FK & -- & event.event\_\allowbreak{}id & References canonical tsunami. \\
+
+\path{event_type} & TEXT; NN; FK & -- & Loader & Fixed tsunami; part of composite foreign key. \\
+
+\path{cause_code} & INTEGER; FK & code & HazEL causeCode & References noaa\_\allowbreak{}cause. \\
+
+\path{event_validity} & INTEGER; FK & code & HazEL eventValidity & References noaa\_\allowbreak{}event\_\allowbreak{}validity. \\
+
+\path{region_code} & INTEGER; FK & code & HazEL regionCode & References noaa\_\allowbreak{}region. \\
+
+\path{warning_status_id} & INTEGER; FK & code & HazEL warningStatusId & References noaa\_\allowbreak{}warning\_\allowbreak{}status. \\
+
+\path{noaa_earthquake_event_id} & INTEGER & -- & HazEL earthquakeEventId & NOAA earthquake identifier; not a USGS ID or local FK. \\
+
+\path{reported_eq_magnitude} & NUMERIC(4,2) & scale & HazEL eqMagnitude & Reported earthquake magnitude; null retained. \\
+
+\path{reported_eq_depth} & DOUBLE PRECISION & km & HazEL eqDepth & Reported earthquake focal depth. \\
+
+\path{max_water_height} & DOUBLE PRECISION & m & HazEL maxWaterHeight & Maximum reported water height; not automatically removed as an outlier. \\
+
+\path{num_runups} & INTEGER & count & HazEL numRunups & Number of reported run-up observations, not a height. \\
+
+\path{oceanic_tsunami} & BOOLEAN & -- & HazEL oceanicTsunami & Source oceanic-tsunami flag. \\
+
+\path{country} & TEXT & -- & HazEL country & Reported country. \\
+
+\path{location_name} & TEXT & -- & HazEL locationName & Reported location description. \\
+
+\end{longtable}
+
+
+\subsection*{tsunami\_bulletin}
+
+One detail row per CAP message from NTWC or PTWC. A bulletin is not evidence that a tsunami occurred.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Official bulletin details data dictionary}\label{tab:dict-tsunami-bulletin}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{event_id} & BIGINT; PK, FK & -- & event.event\_\allowbreak{}id & References canonical bulletin. \\
+
+\path{event_type} & TEXT; NN; FK & -- & Loader & Fixed bulletin; part of composite foreign key. \\
+
+\path{center} & TEXT; NN & -- & Atom feed identity & ntwc or ptwc; not inferred from sender. \\
+
+\path{cap_identifier} & TEXT; NN; UQ & -- & CAP identifier & Original unique message identifier. \\
+
+\path{atom_entry_id} & TEXT & -- & Atom entry.id & Original feed-entry identifier. \\
+
+\path{sender} & TEXT & -- & CAP sender & Originating sender as published. \\
+
+\path{sent_at} & TIMESTAMPTZ & UTC & CAP sent & Issue time, parsed to UTC. \\
+
+\path{atom_updated_at} & TIMESTAMPTZ & UTC & Atom entry.updated & Feed-entry revision timestamp. \\
+
+\path{expires_at} & TIMESTAMPTZ & UTC & CAP info.expires & Published expiry; inconsistent values are not corrected. \\
+
+\path{msg_type} & TEXT & -- & CAP msgType & Published message type. \\
+
+\path{cap_event} & TEXT & -- & CAP info.event & Published event description. \\
+
+\path{cap_severity} & TEXT & -- & CAP info.severity & Official severity category as published. \\
+
+\path{urgency} & TEXT & -- & CAP info.urgency & Published urgency category. \\
+
+\path{certainty} & TEXT & -- & CAP info.certainty & Published certainty category. \\
+
+\path{reported_origin_at} & TIMESTAMPTZ & UTC & CAP EventOriginTime & Reported earthquake origin, not bulletin issue time. \\
+
+\path{preliminary_magnitude} & NUMERIC(4,2) & scale & CAP EventPreliminaryMagnitude & Parsed numeric preliminary estimate. \\
+
+\path{preliminary_magnitude_type} & TEXT & -- & CAP EventPreliminaryMagnitudeType & Reported scale designation. \\
+
+\path{reported_depth_text} & TEXT & -- & CAP EventDepth & Original depth string including unit if supplied. \\
+
+\path{reported_depth_km} & DOUBLE PRECISION & km & CAP EventDepth & Parsed only when text explicitly ends in kilometers; otherwise null. \\
+
+\end{longtable}
+
+
+\section{NOAA Reference Catalogs}
+
+\subsection*{noaa\_cause}
+
+Reference values seeded from the HazEL descriptor data; codes 0--11.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{NOAA cause catalog data dictionary}\label{tab:dict-noaa-cause}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{code} & INTEGER; PK & code & HazEL cause descriptor & Provider-defined cause identifier. \\
+
+\path{description} & TEXT; NN & -- & HazEL cause descriptor & Human-readable cause label. \\
+
+\end{longtable}
+
+
+\subsection*{noaa\_event\_validity}
+
+Reference values seeded from HazEL; codes -1 through 4, from erroneous entry to definite tsunami.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{NOAA event validity catalog data dictionary}\label{tab:dict-noaa-event-validity}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{code} & INTEGER; PK & code & HazEL validity descriptor & Provider-defined validity identifier. \\
+
+\path{description} & TEXT; NN & -- & HazEL validity descriptor & Human-readable validity label. \\
+
+\end{longtable}
+
+
+\subsection*{noaa\_region}
+
+Reference values seeded from HazEL; the Pacific historical query uses codes 80--89.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{NOAA region catalog data dictionary}\label{tab:dict-noaa-region}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{code} & INTEGER; PK & code & HazEL region descriptor & Provider-defined geographic region identifier. \\
+
+\path{description} & TEXT; NN & -- & HazEL region descriptor & Human-readable region label. \\
+
+\end{longtable}
+
+
+\subsection*{noaa\_warning\_status}
+
+Historical warning descriptors, including unknown, no warning and information bulletin.
+
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{NOAA warning status catalog data dictionary}\label{tab:dict-noaa-warning-status}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{code} & INTEGER; PK & code & HazEL warning descriptor & Provider-defined warning status identifier. \\
+
+\path{description} & TEXT; NN & -- & HazEL warning descriptor & Human-readable historical warning label. \\
+
+\end{longtable}
+
+
+\section{Gold Governance Dataset}
+
+One indicator row per applicable topic, source, field, period or DAG. Columns not relevant to a row are null.
+
+
+Governance is published as \path{governance_YYYYMMDD_HHMMSS.parquet}. Its schema is defined in \path{src/gold.py}; the indicators are calculated in \path{src/gold.py}, \path{src/gold_indicators.py} and \path{src/gold_dashboard.py}. Context-dependent rows use PostgreSQL and Airflow metadata. Thresholds and monitoring windows are configured in \path{config/sources.yaml}.
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Gold governance dataset data dictionary}\label{tab:dict-governance}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{topic} & STRING & -- & Gold functions & Indicator family, e.g. earthquakes, null\_\allowbreak{}rate, pipeline\_\allowbreak{}state or matching. \\
+
+\path{source} & STRING & -- & Silver / database & Source identifier for source-level indicators. \\
+
+\path{rows_processed} & BIGINT & rows & Silver snapshots & Sum of occurrences before consolidation by source key. \\
+
+\path{unique_observations} & BIGINT & rows & Consolidated Silver & Count of distinct source observations after consolidation. \\
+
+\path{repeated_rows} & BIGINT & rows & Gold counts & rows\_\allowbreak{}processed minus unique\_\allowbreak{}observations; includes revisions and repeated captures. \\
+
+\path{missing_coordinates} & BIGINT & rows & Silver latitude, longitude & Current observations with at least one missing or NaN coordinate. \\
+
+\path{missing_coordinates_pct} & DOUBLE & percent & Gold counts & 100 times missing\_\allowbreak{}coordinates / unique\_\allowbreak{}observations. \\
+
+\path{incomplete_times} & BIGINT & rows & Silver event\_\allowbreak{}time / sent\_\allowbreak{}at & Current observations missing the topic-specific timestamp. \\
+
+\path{incomplete_times_pct} & DOUBLE & percent & Gold counts & 100 times incomplete\_\allowbreak{}times / unique\_\allowbreak{}observations. \\
+
+\path{rejected_records} & BIGINT & rows & Silver rejected\_\allowbreak{}records & Count of processed rejection rows by source. \\
+
+\path{iqr_field} & STRING & -- & Silver topic & Field used by the Silver IQR flag: depth\_\allowbreak{}km or max\_\allowbreak{}water\_\allowbreak{}height. \\
+
+\path{iqr_outliers} & BIGINT & rows & Silver IQR flag & Sum of current flags computed during Silver processing. \\
+
+\path{unique_rejected_records} & BIGINT & rows & Silver rejection lineage & Distinct tuples of external\_\allowbreak{}id, bronze\_\allowbreak{}file, locator and reason. \\
+
+\path{field} & STRING & -- & Silver field name & Field examined by null-rate or outlier-rate indicator. \\
+
+\path{null_count} & BIGINT & rows & Current Silver field & Count of null or NaN values. \\
+
+\path{null_rate_pct} & DOUBLE & percent & Gold counts & 100 times null\_\allowbreak{}count / current rows for the source. \\
+
+\path{last_successful_run_at} & TIMESTAMP & UTC & ingestion\_\allowbreak{}run.finished\_\allowbreak{}at & Latest recorded successful load completion. \\
+
+\path{watermark_at} & TIMESTAMP & UTC & ingestion\_\allowbreak{}state.watermark & Committed watermark parsed as timestamp. \\
+
+\path{watermark_age_hours} & DOUBLE & hours & Gold run time, watermark\_\allowbreak{}at & Elapsed hours since committed watermark; null if unavailable. \\
+
+\path{load_runs_window} & BIGINT & runs & ingestion\_\allowbreak{}run.started\_\allowbreak{}at & Load attempts in configured monitoring window. \\
+
+\path{failed_load_runs_window} & BIGINT & runs & ingestion\_\allowbreak{}run.status & Failed load attempts in the same window. \\
+
+\path{dag_id} & STRING & -- & Airflow dag\_\allowbreak{}run & DAG identifier for orchestration indicators. \\
+
+\path{successful_dag_runs} & BIGINT & runs & Airflow dag\_\allowbreak{}run.state & Successful DAG runs observed in monitoring window. \\
+
+\path{failed_dag_runs} & BIGINT & runs & Airflow dag\_\allowbreak{}run.state & Failed DAG runs observed in monitoring window. \\
+
+\path{expected_dag_runs} & BIGINT & runs & sources.yaml & Configured runs per day multiplied by window days. \\
+
+\path{run_compliance_pct} & DOUBLE & percent & Gold counts & 100 times successful\_\allowbreak{}dag\_\allowbreak{}runs / expected\_\allowbreak{}dag\_\allowbreak{}runs. \\
+
+\path{relation_type} & STRING & -- & event\_\allowbreak{}relation & caused\_\allowbreak{}by or reports\_\allowbreak{}on for coverage metrics. \\
+
+\path{eligible} & BIGINT & observations & Silver / matching rules & Count of observations eligible for matching. \\
+
+\path{accepted_links} & BIGINT & observations & event\_\allowbreak{}relation.review\_\allowbreak{}status & Eligible observations with at least one accepted link. \\
+
+\path{pending_links} & BIGINT & observations & event\_\allowbreak{}relation.review\_\allowbreak{}status & Eligible observations with pending links and no accepted link. \\
+
+\path{unmatched} & BIGINT & observations & Gold counts & eligible minus accepted\_\allowbreak{}links minus pending\_\allowbreak{}links. \\
+
+\path{coverage_pct} & DOUBLE & percent & Gold counts & 100 times accepted\_\allowbreak{}links / eligible. \\
+
+\path{duplicate_rate_pct} & DOUBLE & percent & Gold counts & 100 times repeated\_\allowbreak{}rows / rows\_\allowbreak{}processed before consolidation. \\
+
+\path{silver_topic} & STRING & -- & Silver directory & Topic associated with schema, outlier or volume indicator. \\
+
+\path{schema_rows} & BIGINT & rows & Current Silver & Rows assessed against configured schema rules by source. \\
+
+\path{schema_compliant} & BIGINT & rows & Current Silver & Rows satisfying required-field and configured value checks. \\
+
+\path{schema_compliance_pct} & DOUBLE & percent & Gold counts & 100 times schema\_\allowbreak{}compliant / schema\_\allowbreak{}rows. \\
+
+\path{files_checked} & BIGINT & files & Silver file list & Number of topic Parquet files checked for required columns; topic-level, not source-specific. \\
+
+\path{files_compliant} & BIGINT & files & Silver file schemas & Topic files containing required columns. \\
+
+\path{outlier_values} & BIGINT & values & Current Silver field & Number of finite numeric values used in IQR assessment. \\
+
+\path{outlier_count} & BIGINT & values & IQR fences & Count beyond Q1 minus 1.5 IQR or Q3 plus 1.5 IQR. \\
+
+\path{outlier_rate_pct} & DOUBLE & percent & Gold counts & 100 times outlier\_\allowbreak{}count / outlier\_\allowbreak{}values. \\
+
+\path{period} & DATE & UTC date & Silver capture timestamp & Date of capture, used for volume metrics. \\
+
+\path{volume_rows} & BIGINT & rows & Raw Silver snapshots & Rows captured on that date, before consolidation. \\
+
+\path{new_observations} & BIGINT & rows & Silver source keys & Keys first captured on that date within available snapshots. \\
+
+\path{threshold} & DOUBLE & varies & sources.yaml & Configured threshold in percent or hours for applicable indicator. \\
+
+\path{status} & STRING & -- & Threshold comparison & ok, warning, review, expected or n/a; null for indicators without a status rule. \\
+
+\path{q1} & DOUBLE & field unit & Current Silver field & Approximate 25th percentile. \\
+
+\path{median} & DOUBLE & field unit & Current Silver field & Approximate 50th percentile. \\
+
+\path{q3} & DOUBLE & field unit & Current Silver field & Approximate 75th percentile. \\
+
+\path{iqr} & DOUBLE & field unit & Gold quartiles & q3 minus q1. \\
+
+\path{lower_whisker} & DOUBLE & field unit & Current Silver field & Smallest observed value within IQR fences. \\
+
+\path{upper_whisker} & DOUBLE & field unit & Current Silver field & Largest observed value within IQR fences. \\
+
+\path{outlier_points} & ARRAY\textless{}DOUBLE\textgreater{} & field unit & Current Silver field & Sorted observed values outside IQR fences. \\
+
+\end{longtable}
+
+
+\section{Gold Storytelling Dataset}
+
+Rows represent recent earthquakes or analytical aggregates, identified by metric. Non-applicable columns are null.
+
+
+Storytelling is published as \path{storytelling_YYYYMMDD_HHMMSS.parquet}, with the same UTC publication stamp as Governance. The schema is defined in \path{src/gold.py}; the analytical transformations are in \path{src/gold_indicators.py}, \path{src/gold_dashboard.py} and \path{src/coastline.py}. The relevance indicator supports monitoring, not prediction or official warnings.
+
+\begin{longtable}{@{}L{.23\textwidth}L{.18\textwidth}L{.08\textwidth}L{.20\textwidth}L{.27\textwidth}@{}}
+
+\caption{Gold storytelling dataset data dictionary}\label{tab:dict-storytelling}\\
+
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Column} & \textbf{Type / constraints} & \textbf{Unit} & \textbf{Source field} & \textbf{Transformation / meaning} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\footnotesize Continued on next page} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\path{metric} & STRING & -- & Gold functions & Metric family, e.g. recent\_\allowbreak{}earthquakes, regional\_\allowbreak{}baseline or historical\_\allowbreak{}vs\_\allowbreak{}current. \\
+
+\path{source} & STRING & -- & Silver / Gold functions & Source identifier or combined-source label. \\
+
+\path{year} & INT & year & Silver event\_\allowbreak{}time / event\_\allowbreak{}date & Calendar year for annual event counts. \\
+
+\path{center} & STRING & -- & Silver center & Warning center used for bulletin counts. \\
+
+\path{magnitude_type} & STRING & -- & Silver magnitude\_\allowbreak{}type & Magnitude scale for distributions and recent events. \\
+
+\path{bin_start} & DOUBLE & metric unit & Silver numeric field & Lower bound of histogram bin (width 0.5 for magnitude, 1 m for height). \\
+
+\path{bin_end} & DOUBLE & metric unit & Gold bin\_\allowbreak{}start & Upper bound of histogram bin, exclusive. \\
+
+\path{unit} & STRING & -- & Gold functions & Measure unit or explanatory label for metric-specific value. \\
+
+\path{count} & BIGINT & count & Gold aggregation & Metric-specific observation count; 1 for recent event rows. \\
+
+\path{external_id} & STRING & -- & Silver external\_\allowbreak{}id & Original earthquake identifier for recent-event rows. \\
+
+\path{event_time} & TIMESTAMP & UTC & Silver event\_\allowbreak{}time & Earthquake origin time. \\
+
+\path{latitude} & DOUBLE & deg & Silver latitude & WGS84 latitude of recent earthquake. \\
+
+\path{longitude} & DOUBLE & deg & Silver longitude & Normalized WGS84 longitude of recent earthquake. \\
+
+\path{magnitude} & DOUBLE & scale & Silver magnitude & Numeric earthquake magnitude. \\
+
+\path{depth_km} & DOUBLE & km & Silver depth\_\allowbreak{}km & Reported focal depth. \\
+
+\path{place} & STRING & -- & Silver place & Source location description. \\
+
+\path{region_cell} & STRING & -- & Latitude, longitude / configuration & Configured geographic grid cell or all-area label for comparison. \\
+
+\path{relevance_level} & STRING & -- & Relevance rules / linked CAP & Monitoring category; unrated events may have no category. \\
+
+\path{relevance_points} & INT & points & Magnitude, depth, historical proximity & Rule-based score before category and official-bulletin override. \\
+
+\path{history_tsunamis} & BIGINT & events & HazEL / matching rules & Count of eligible earlier nearby tsunamis, excluding own linked tsunami. \\
+
+\path{tsunami_linked} & BOOLEAN & -- & event\_\allowbreak{}relation & Accepted caused\_\allowbreak{}by association exists for the earthquake; not a verified negative when false. \\
+
+\path{bulletin_source} & STRING & -- & Accepted reports\_\allowbreak{}on / Silver & Warning center of latest linked bulletin. \\
+
+\path{bulletin_severity} & STRING & -- & Silver cap\_\allowbreak{}severity & Severity of latest accepted linked bulletin. \\
+
+\path{bulletin_sent_at} & TIMESTAMP & UTC & Silver sent\_\allowbreak{}at & Issue timestamp of latest accepted linked bulletin. \\
+
+\path{value} & DOUBLE & percent or ratio & Gold calculations & Validation percentage or observed/expected ratio depending on metric. \\
+
+\path{historical_tsunamis} & BIGINT & events & HazEL historical records & Count of historically eligible tsunami records in the cell. \\
+
+\path{max_magnitude} & DOUBLE & scale & Historical FDSN magnitude & Maximum earthquake magnitude in the cell. \\
+
+\path{max_water_height_m} & DOUBLE & m & Historical HazEL max\_\allowbreak{}water\_\allowbreak{}height & Maximum reported water height in the cell. \\
+
+\path{historical_count} & BIGINT & events & Historical FDSN & Count of qualifying earthquakes in historical period for comparison. \\
+
+\path{expected_count} & DOUBLE & events & Historical count / period & Historical count scaled by current-window days / historical-period days. \\
+
+\path{p_value} & DOUBLE & probability & Poisson upper tail & Descriptive probability of at least observed count given expected count; not a tsunami probability. \\
+
+\path{window_days} & INT & days & sources.yaml & Current comparison window length. \\
+
+\path{distance_to_coast_km} & DOUBLE & km & Natural Earth coastline / coordinates & Great-circle distance to nearest densified coastline vertex; null if unavailable; contextual only. \\
+
+\end{longtable}
+
+
+\endgroup
