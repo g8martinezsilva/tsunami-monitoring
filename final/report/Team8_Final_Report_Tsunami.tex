@@ -246,8 +246,366 @@ The command-line ingestion (\texttt{ingest.py}) writes one JSON object per line.
 % TODO: ER diagram, canonical event + domain tables; full dictionary in Appendix A.
 \section{Historical and Incremental Ingestion} % CP 6
 % TODO: historical load, 10-minute polling, watermarks, change detection, retries, recovery.
-\section{Data Quality}                         % CP 7
-% TODO: validation, quarantine, missing-value strategy per field, duplicates, outliers.
+
+\section{Data Quality}
+\label{sec:data_quality_methodology}
+
+Data quality is addressed throughout the Medallion architecture,
+from the preservation of original source responses in Bronze
+to the normalization and validation performed in Silver and the
+quality indicators published in Gold.
+
+The implemented strategy prioritizes completeness, consistency,
+validity, uniqueness, integrity, timeliness, and traceability,
+while preserving the scientific meaning of the original
+observations.
+
+\subsection{Normalization and Validation}
+
+The Silver layer transforms heterogeneous source formats into
+a consistent representation compatible with the canonical
+data model.
+
+The main normalization operations are:
+
+\begin{itemize}
+    \item Conversion of available timestamps to UTC.
+    \item Normalization of longitudes to the interval
+    $[-180,180]$.
+    \item Representation of geographic coordinates in WGS84.
+    \item Conversion of measurements into consistent numeric
+    data types.
+    \item Preservation of earthquake magnitude types,
+    depth in kilometers, and tsunami water height in meters.
+    \item Preservation of source identifiers and provenance
+    information.
+\end{itemize}
+
+Validation rules are adapted to the characteristics of each
+source rather than applying identical requirements to all
+types of observations.
+
+The Silver layer identifies records with invalid or missing
+essential attributes, while Gold evaluates the required fields
+and numerical ranges established in the Silver data contract.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Schema validation rules used in Gold.}
+    \label{tab:quality_validation_rules}
+    \begin{tabularx}{\textwidth}{@{}lYY@{}}
+        \toprule
+        \textbf{Topic} &
+        \textbf{Required fields} &
+        \textbf{Numerical ranges} \\
+        \midrule
+        Earthquakes &
+        Identifier, origin time, latitude, longitude,
+        magnitude and depth &
+        Latitude: $[-90,90]$;
+        longitude: $[-180,180]$;
+        magnitude: $[0,10]$;
+        depth: $[-10,800]$ km. \\
+        \midrule
+        Historical tsunamis &
+        Identifier and event date &
+        Latitude: $[-90,90]$;
+        longitude: $[-180,180]$;
+        maximum water height: $[0,1000]$ m. \\
+        \midrule
+        Bulletins &
+        Identifier and issue timestamp &
+        Latitude: $[-90,90]$;
+        longitude: $[-180,180]$. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Optional numerical fields are permitted to remain null.
+When present, their values are evaluated against the
+configured ranges.
+
+These rules are defined in \path{config/sources.yaml}.
+They represent project-specific data-quality checks and
+should not be interpreted as universal physical limits.
+
+\subsection{Missing-Value Handling}
+
+Missing information is not automatically considered invalid.
+Historical hazard records may contain incomplete measurements,
+limited temporal precision, or attributes that do not apply
+to a particular type of event.
+
+The project does not perform statistical imputation of
+scientific measurements because estimated values could
+introduce misleading evidence into event matching and
+hazard interpretation.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Missing-value handling strategy.}
+    \label{tab:missing_value_strategy}
+    \begin{tabularx}{\textwidth}{@{}lYY@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Affected fields} &
+        \textbf{Handling strategy} \\
+        \midrule
+        NOAA HazEL &
+        Hour, minute and second &
+        Preserve available temporal components and precision.
+        Leave the complete timestamp null when necessary. \\
+        \midrule
+        NOAA HazEL &
+        Latitude and longitude &
+        Preserve missing coordinates.
+        Exclude unavailable locations from operations
+        requiring geographic information. \\
+        \midrule
+        NOAA HazEL &
+        Maximum water height, earthquake magnitude,
+        earthquake depth and runup count &
+        Preserve null values without replacing them with
+        zero or estimated measurements. \\
+        \midrule
+        NOAA HazEL &
+        Cause, validity, region, warning status and
+        associated earthquake identifier &
+        Preserve unavailable descriptors as null. \\
+        \midrule
+        USGS &
+        Identifier, origin time and magnitude &
+        Reject observations without a usable essential
+        identifier, origin time or magnitude. \\
+        \midrule
+        USGS &
+        Depth, magnitude type, revision timestamp,
+        place and status &
+        Preserve unavailable optional attributes and
+        evaluate completeness through Gold. Depth is
+        required by the Gold schema contract. \\
+        \midrule
+        USGS FDSN &
+        Tsunami bulletin flag &
+        Preserve as null because the historical CSV
+        source does not provide this attribute. \\
+        \midrule
+        NTWC/PTWC &
+        CAP identifier and information element &
+        Reject messages lacking these essential
+        structural elements. \\
+        \midrule
+        NTWC/PTWC &
+        Coordinates, timestamps, preliminary magnitude,
+        depth, severity and other optional metadata &
+        Preserve unavailable values.
+        Convert depth only when its unit is explicitly
+        provided. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The complete source-field mappings, data types, and
+nullability constraints are documented in the Data Dictionary
+appendix.
+
+The governance layer also distinguishes structural missing
+values from unexpected completeness problems. For example,
+the tsunami bulletin flag is unavailable in the USGS FDSN
+catalog, and earthquake-specific attributes may not apply
+to tsunamis generated by other causes.
+
+\subsection{Duplicate Detection and Revision Handling}
+
+Observations are identified using the combination of
+\path{source} and \path{external_id}.
+
+Within individual Silver batches, duplicate source identifiers
+are consolidated. Earthquake observations are ordered by
+their source revision timestamps, while bulletin revisions
+use the available Atom update information.
+
+At the database level, the canonical uniqueness constraint
+prevents multiple records with the same source identity.
+Content hashes and source revision timestamps distinguish
+new observations, modified observations, unchanged records,
+and outdated revisions.
+
+Gold additionally consolidates observations across Silver
+snapshots, retaining one current version per source
+identifier.
+
+Repeated captures of the same observation are therefore
+distinguished from duplicate records in the canonical
+database.
+
+Cross-source identification of the same physical event is
+handled separately through event groups and event relations,
+preserving the original observations from each provider.
+
+\subsection{Quarantine and Traceability}
+
+Records that fail the applicable Silver validation rules
+are separated from accepted observations and written to
+the rejected-record dataset.
+
+The PostgreSQL quarantine table preserves the source,
+ingestion run, rejection reason, original identifier when
+available, and a reference to the corresponding Bronze
+artifact.
+
+This mechanism allows invalid records to be investigated
+without silently discarding the original source evidence.
+
+The original responses remain available in Bronze, while
+Silver and PostgreSQL preserve lineage through file
+references and record locators.
+
+\subsection{Outlier Detection}
+
+Statistical outliers are identified using the
+interquartile range (IQR) method.
+
+The interquartile range is defined as:
+
+\begin{equation}
+    IQR = Q_3 - Q_1
+\end{equation}
+
+An observation is classified as an outlier when:
+
+\begin{equation}
+    x < Q_1 - 1.5 \cdot IQR
+    \quad \text{or} \quad
+    x > Q_3 + 1.5 \cdot IQR
+\end{equation}
+
+where $Q_1$ and $Q_3$ represent the first and third
+quartiles of the evaluated distribution.
+
+Silver initially flags unusual earthquake depths and
+maximum tsunami water heights. Gold extends the analysis
+to additional numerical fields, calculating distributions
+and outlier rates separately by source and field.
+
+The evaluated fields include earthquake magnitude and
+depth, tsunami water height, reported earthquake magnitude
+and depth, runup counts, and preliminary bulletin
+measurements.
+
+Outliers are retained rather than automatically removed.
+In natural hazard monitoring, extreme measurements may
+represent scientifically relevant events instead of
+erroneous observations.
+
+\subsection{Data Quality Indicators}
+
+The Governance Gold dataset contains indicators calculated
+from consolidated observations and their processing history.
+
+The missing-value rate is calculated as:
+
+\begin{equation}
+    R_{\mathrm{null}} =
+    \frac{N_{\mathrm{missing}}}{N_{\mathrm{evaluated}}}
+    \times 100
+\end{equation}
+
+The repeated-row rate is calculated as:
+
+\begin{equation}
+    R_{\mathrm{duplicate}} =
+    \frac{N_{\mathrm{processed}}-N_{\mathrm{unique}}}
+    {N_{\mathrm{processed}}}
+    \times 100
+\end{equation}
+
+Schema compliance is calculated as:
+
+\begin{equation}
+    R_{\mathrm{schema}} =
+    \frac{N_{\mathrm{compliant}}}{N_{\mathrm{evaluated}}}
+    \times 100
+\end{equation}
+
+The outlier rate is calculated as:
+
+\begin{equation}
+    R_{\mathrm{outlier}} =
+    \frac{N_{\mathrm{outliers}}}{N_{\mathrm{numeric}}}
+    \times 100
+\end{equation}
+
+For outlier analysis, the denominator consists of the
+available numerical values of the evaluated field.
+
+The repeated-row rate describes repetition across Silver
+captures before consolidation; it does not represent
+duplicate rows remaining in PostgreSQL.
+
+Schema compliance also includes verification that Silver
+Parquet files contain the required columns.
+
+\subsection{Quality Thresholds}
+
+Quality thresholds are externally configured in
+\path{config/sources.yaml}, allowing their adjustment
+without modifying the implementation.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Configured governance thresholds.}
+    \label{tab:quality_thresholds}
+    \begin{tabularx}{\textwidth}{@{}YlY@{}}
+        \toprule
+        \textbf{Indicator} &
+        \textbf{Target} &
+        \textbf{Interpretation} \\
+        \midrule
+        Field null rate &
+        $\leq 20\%$ &
+        Higher values require review, except for
+        configured structural missing fields. \\
+        Schema compliance &
+        $\geq 99\%$ &
+        Lower compliance or missing required file
+        columns generates a warning. \\
+        Outlier rate &
+        $\leq 10\%$ &
+        Higher values are flagged for statistical
+        review. \\
+        USGS real-time watermark age &
+        $\leq 1$ hour &
+        Freshness warning. \\
+        USGS FDSN watermark age &
+        $\leq 48$ hours &
+        Catalog freshness warning. \\
+        Scheduled run compliance &
+        $\geq 90\%$ &
+        Successful runs relative to expected runs. \\
+        Matching coverage &
+        $\geq 80\%$ &
+        Accepted matches relative to eligible
+        observations. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+No fixed duplicate-rate threshold is imposed because
+repeated captures are expected when polling overlapping
+source windows.
+
+Similarly, no maximum watermark age is imposed on the
+warning-center sources because official bulletins are
+published according to actual events rather than a
+fixed update frequency.
+
+These thresholds are operational monitoring targets,
+not scientific hazard-warning thresholds.
+
 \section{Event Identification}                 % CP 8
 The five sources describe related events with separate records, so the database does not merge them by name. Version~2 of the matching rule (\path{src/matching.py}, thresholds in the \path{event_matching} block of \path{config/sources.yaml}) creates reviewable relations between records. Its main relation, \path{caused_by}, links a NOAA HazEL tsunami to the USGS earthquake that caused it. A tsunami takes part when its NOAA cause code involves an earthquake (codes 1 to 5, which include questionable and mixed causes) and its event validity, when recorded, is above zero. An earthquake becomes a \emph{candidate} only if it satisfies the time, distance and magnitude conditions together.
 
@@ -528,7 +886,208 @@ Total & & 78 & \\
 
 On 30 November 2026, \texttt{python -m pytest} in the project environment passed all 37 tests that do not need Spark or PostgreSQL and skipped the other 41 with their reason. In the Airflow image, the Spark tests of the Gold layer and the distance to the coast passed as well.
 \section{Data Quality Results}
-% TODO: null, duplicate, schema and outlier rates from the final Gold publication.
+\label{sec:data_quality_results}
+
+The final data-quality evaluation is based on the Governance
+Gold publication identified by the timestamp
+\textbf{PENDING} (UTC).
+
+The evaluation considers consolidated source observations,
+repeated captures, missing information, schema compliance,
+statistical outliers, and rejected records.
+
+\subsection{Overall Quality Indicators}
+
+Table~\ref{tab:final_quality_results} summarizes the
+principal data-quality indicators of the final publication.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Final data-quality indicators.}
+    \label{tab:final_quality_results}
+    \begin{tabularx}{\textwidth}{@{}Yrl@{}}
+        \toprule
+        \textbf{Indicator} &
+        \textbf{Result} &
+        \textbf{Unit} \\
+        \midrule
+        Processed Silver rows       & PENDING & records \\
+        Unique source observations  & PENDING & records \\
+        Repeated Silver rows        & PENDING & records \\
+        Repeated-row rate           & PENDING & \% \\
+        Evaluated field values      & PENDING & values \\
+        Missing field values        & PENDING & values \\
+        Overall null rate           & PENDING & \% \\
+        Schema-compliant rows       & PENDING & records \\
+        Schema compliance rate      & PENDING & \% \\
+        Silver files checked        & PENDING & files \\
+        Schema-compliant files      & PENDING & files \\
+        Unique rejected records     & PENDING & records \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The overall null-rate calculation excludes the structurally
+unavailable tsunami bulletin flag of the historical USGS
+FDSN catalog, consistently with the governance dashboard.
+
+% TODO: Interpret the overall null rate.
+% TODO: Compare the schema compliance rate with the 99% target.
+% TODO: Explain the final repeated-row rate.
+% TODO: Verify the number of unique rejected records.
+
+\subsection{Completeness by Source}
+
+The completeness assessment distinguishes missing geographic
+coordinates from incomplete temporal information.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Completeness assessment by source.}
+    \label{tab:final_completeness}
+    \begin{tabularx}{\textwidth}{@{}Yrrr@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Observations} &
+        \makecell[r]{Missing\\coordinates} &
+        \makecell[r]{Incomplete\\timestamps} \\
+        \midrule
+        NOAA HazEL     & PENDING & PENDING & PENDING \\
+        USGS FDSN      & PENDING & PENDING & PENDING \\
+        USGS Real-time & PENDING & PENDING & PENDING \\
+        NTWC           & PENDING & PENDING & PENDING \\
+        PTWC           & PENDING & PENDING & PENDING \\
+        \midrule
+        \textbf{Total} & PENDING & PENDING & PENDING \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Incomplete NOAA timestamps are not reconstructed using
+artificial hours, minutes, or seconds. The available
+temporal precision is preserved, allowing the system to
+distinguish partial historical information from fully
+specified earthquake origin times.
+
+% TODO: Identify the sources and fields with the
+% highest missing-value rates.
+% TODO: Distinguish expected structural missing values
+% from unexpected completeness problems.
+
+\subsection{Statistical Outlier Results}
+
+The IQR analysis evaluates numerical measurements
+independently for each source and field.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Selected statistical outlier indicators.}
+    \label{tab:final_outlier_results}
+    \begin{tabularx}{\textwidth}{@{}YYrrr@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Field} &
+        \textbf{Values} &
+        \textbf{Outliers} &
+        \textbf{Rate (\%)} \\
+        \midrule
+        USGS FDSN &
+        Magnitude & PENDING & PENDING & PENDING \\
+        USGS FDSN &
+        Depth & PENDING & PENDING & PENDING \\
+        USGS Real-time &
+        Magnitude & PENDING & PENDING & PENDING \\
+        USGS Real-time &
+        Depth & PENDING & PENDING & PENDING \\
+        NOAA HazEL &
+        Maximum water height &
+        PENDING & PENDING & PENDING \\
+        NOAA HazEL &
+        Runup count & PENDING & PENDING & PENDING \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The presence of statistical outliers does not necessarily
+indicate poor source quality. Extreme earthquake and tsunami
+measurements may represent genuine hazard events and are
+therefore preserved for further interpretation.
+
+% TODO: Identify fields exceeding the 10% review threshold.
+% TODO: Describe relevant extreme measurements.
+% TODO: Reference the final governance box plots.
+
+\subsection{Observed Data Quality Issues and Resolutions}
+
+Several data-quality issues were identified during source
+profiling, pipeline implementation, and incremental operation.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Observed data-quality issues and implemented resolutions.}
+    \label{tab:quality_issues_resolutions}
+    \begin{tabularx}{\textwidth}{@{}YY@{}}
+        \toprule
+        \textbf{Observed issue} &
+        \textbf{Implemented resolution} \\
+        \midrule
+        Incomplete historical NOAA timestamps &
+        Preservation of known temporal components and
+        explicit time precision. \\
+        \midrule
+        Inconsistent longitude conventions &
+        Normalization to the interval $[-180,180]$. \\
+        \midrule
+        Repeated observations in overlapping USGS feeds &
+        Canonical source identity, content hashes,
+        revision handling, and idempotent database loading. \\
+        \midrule
+        Missing earthquake-specific attributes in
+        historical tsunami records &
+        Preservation of null values and classification
+        of structural missing information. \\
+        \midrule
+        CAP messages with expiration times preceding
+        their issue times &
+        Preservation of the original timestamps and
+        identification of the inconsistency in Silver. \\
+        \midrule
+        Extreme tsunami heights and earthquake depths &
+        IQR-based identification without automatic
+        deletion. \\
+        \midrule
+        Invalid source records &
+        Quarantine with rejection reasons and
+        Bronze lineage references. \\
+        \midrule
+        Timestamp precision differences between
+        Pandas Parquet output and Spark readers &
+        Microsecond timestamp serialization and temporary
+        compatibility copies when reading older files. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The implemented resolutions prioritize traceability,
+scientific integrity, and reliable integration rather
+than artificially eliminating all missing or extreme
+values.
+
+\subsection{Data Quality Assessment}
+
+The final Governance dashboard communicates the evaluated
+quality indicators, configured targets, and corresponding
+review or warning states.
+
+% TODO: Summarize the final data-quality assessment.
+% TODO: Identify remaining limitations and quality warnings.
+% TODO: Reference the final Gold publication and evidence.
+% TODO: Cross-reference the final Governance dashboard figure.
+
 \section{Event Matching Evaluation}
 The evaluation covers the \path{caused_by} relations of the 2010--2025 history: 163 accepted relations and 14 pending relations (on 12 tsunamis, because two of them have two candidates). We reviewed a random sample of 30 accepted relations, all 14 pending relations and the nine unlinked tsunamis with an earthquake cause (code~1) listed for review. For each relation we compared the date and time, location and magnitude of the NOAA record with those of the USGS record. The 44 relations were reviewed by hand on the event pages and cross-checked against the HazEL and USGS catalog downloads of 17 November 2026 kept in Bronze, which supplied the NOAA magnitude; both reviews gave the same verdicts. A relation is \emph{correct} when the tsunami record belongs to that earthquake, \emph{incorrect} when it belongs to another one, and \emph{doubtful} when the records cannot decide. The files are \path{final/evidence/matching_sample.csv} and \path{final/evidence/matching_unlinked_tsunamis.csv}.
 
