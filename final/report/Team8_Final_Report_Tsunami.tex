@@ -2278,7 +2278,11 @@ datasets consumed by the monitoring dashboard.
 The operational evaluation combines historical ingestion,
 scheduled incremental processing, database persistence, and
 analytical publication. The evaluation cutoff corresponds to
-December 2, 2026, at \textbf{PENDING} (UTC-5).
+December 2, 2026, at 09:31 (UTC-5), the last successful
+incremental load before the scheduler was stopped.
+The pipeline operated from 27 November 2026 (23:55 UTC), when the
+historical load finished, to the cutoff on 2 December 2026
+(14:31 UTC), about four and a half days.
 
 \subsection{Historical and Incremental Ingestion}
 
@@ -2304,23 +2308,28 @@ of the canonical database by source.
         \textbf{New} &
         \textbf{Final} \\
         \midrule
-        NOAA HazEL     & 221   & PENDING & PENDING \\
-        USGS FDSN      & 1,929 & PENDING & PENDING \\
-        USGS Real-time & 486   & PENDING & PENDING \\
-        NTWC           & 1     & PENDING & PENDING \\
-        PTWC           & 1     & PENDING & PENDING \\
+        NOAA HazEL     & 221   & 0   & 221   \\
+        USGS FDSN      & 1,929 & 17  & 1,946 \\
+        USGS Real-time & 486   & 127 & 613   \\
+        NTWC           & 1     & 17  & 18    \\
+        PTWC           & 1     & 4   & 5     \\
         \midrule
         \textbf{Total} & \textbf{2,638} &
-        \textbf{PENDING} & \textbf{PENDING} \\
+        \textbf{165} & \textbf{2,803} \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
 The number of stored observations increased from 2,638 to
-\textbf{PENDING}, representing a growth of approximately
-\textbf{PENDING}\%.
+2,803, a growth of approximately 6.3\%.
 
-% TODO: Identify the sources contributing the most new observations.
+USGS Real-time contributed 127 of the 165 new observations
+(77\%). The 17 new USGS FDSN observations were added by the
+daily catalog reconciliation. The warning centers added 17 NTWC
+and 4 PTWC bulletins, which can only be obtained while their
+feeds are being polled. The counts by source are the unique
+observations of the final Gold publication; their total matches
+the 2,803 rows of the PostgreSQL \path{event} table at the cutoff.
 
 These counts represent source observations rather than
 distinct physical events. Multiple warning-center messages
@@ -2338,7 +2347,8 @@ DAG executions during the operational evaluation.
 \begin{table}[H]
     \centering
     \small
-    \caption{Recorded Airflow DAG executions.}
+    \caption{Recorded Airflow DAG executions in the seven days
+    before the final Gold publication.}
     \label{tab:operational_dags}
     \begin{tabularx}{\textwidth}{@{}Yrr@{}}
         \toprule
@@ -2346,24 +2356,31 @@ DAG executions during the operational evaluation.
         \textbf{Successful} &
         \textbf{Failed} \\
         \midrule
-        \path{bronze_ingestion} &
-        PENDING & PENDING \\
-        \path{incremental_ingestion} &
-        PENDING & PENDING \\
-        \path{silver_processing} &
-        PENDING & PENDING \\
-        \path{usgs_fdsn_reconciliation} &
-        PENDING & PENDING \\
-        \path{gold_processing} &
-        PENDING & PENDING \\
+        \path{bronze_ingestion}         & 1   & 0 \\
+        \path{incremental_ingestion}    & 411 & 0 \\
+        \path{silver_processing}        & 408 & 0 \\
+        \path{usgs_fdsn_reconciliation} & 7   & 0 \\
+        \path{gold_processing}          & 9   & 0 \\
         \midrule
         \textbf{Total} &
-        \textbf{PENDING} & \textbf{PENDING} \\
+        \textbf{836} & \textbf{0} \\
         \bottomrule
     \end{tabularx}
 \end{table}
 
-% TODO: Interpret the final DAG execution results.
+No DAG run failed. The governance indicator compares successful
+runs with the runs expected in its seven-day window: 1,008 for
+each ten-minute DAG. \path{incremental_ingestion} therefore
+reaches 40.8\% and \path{silver_processing} 40.5\%, below the
+90\% target, because the expected count assumes a full week of
+operation while the pipeline started on 27 November and was
+stopped during computer shutdowns. A \path{silver_processing}
+run whose sensor finds no new Bronze capture ends as skipped and
+counts as successful. \path{gold_processing} exceeds its seven
+expected runs (128.6\%) because manually triggered runs are
+counted in addition to the daily schedule. The value for
+\path{bronze_ingestion}, which is not scheduled, was taken from
+the Airflow interface.
 
 The local deployment experienced periods of inactivity due
 to computer shutdowns and subsequent restarts. Therefore,
@@ -2389,13 +2406,13 @@ database loading operations associated with specific sources.
         \toprule
         \textbf{Indicator} & \textbf{Value} \\
         \midrule
-        Historical source loads       & PENDING \\
-        Incremental source loads      & PENDING \\
-        Total successful source loads & PENDING \\
-        New incremental observations  & PENDING \\
-        Updated observations          & PENDING \\
-        Unchanged records processed   & PENDING \\
-        Rejected records processed    & PENDING \\
+        Historical source loads       & 5       \\
+        Incremental source loads      & 320     \\
+        Total successful source loads & 325     \\
+        New incremental observations  & 165     \\
+        Updated observations          & 85      \\
+        Unchanged records processed   & 137,304 \\
+        Rejected records processed    & 1       \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -2418,19 +2435,20 @@ state.
     \small
     \caption{Committed source watermarks at the evaluation cutoff.}
     \label{tab:operational_watermarks}
-    \begin{tabularx}{\textwidth}{@{}YYr@{}}
+    \begin{tabularx}{\textwidth}{@{}Yll@{}}
         \toprule
         \textbf{Source} &
         \textbf{Watermark (UTC)} &
-        \textbf{Run ID} \\
+        \textbf{Last successful load (UTC)} \\
         \midrule
-        NOAA HazEL     & Not applicable & PENDING \\
-        USGS FDSN      & PENDING        & PENDING \\
-        USGS Real-time & PENDING        & PENDING \\
-        NTWC           & PENDING        & PENDING \\
-        PTWC           & PENDING        & PENDING \\
+        NOAA HazEL     & Not applicable      & 2026-11-27 23:55 \\
+        USGS FDSN      & 2026-12-01 20:13:41 & 2026-12-02 00:01 \\
+        USGS Real-time & 2026-12-02 14:21:58 & 2026-12-02 14:31 \\
+        NTWC           & 2026-12-02 05:11:36 & 2026-12-02 05:21 \\
+        PTWC           & 2026-11-30 13:45:59 & 2026-11-30 13:51 \\
         \bottomrule
     \end{tabularx}
+
 \end{table}
 
 NOAA HazEL does not require an incremental watermark in
@@ -2438,13 +2456,34 @@ the current historical ingestion strategy. The remaining
 watermarks represent committed source timestamps according
 to the ingestion rules of each provider.
 
+At the Gold publication, the USGS Real-time watermark was 0.6
+hours old and the USGS FDSN watermark 18.7 hours old, within
+their 1-hour and 48-hour targets. The PTWC watermark was 49
+hours old because PTWC published no new bulletin after 30
+November.
+
 An older watermark does not necessarily indicate a pipeline
 failure, since a source may not have published any new or
 modified observations.
 
-% TODO: Interpret the final ingestion audit results.
-% TODO: Verify observation counts and absence of duplicate keys.
-% TODO: Document persistence after deployment of the final version.
+All 325 source loads recorded in \path{ingestion_run} finished
+successfully; none failed. The five historical loads inserted the
+2,638 initial observations and rejected one USGS FDSN record. The
+320 incremental loads inserted 165 new observations, applied 85
+revisions and recognised 137,304 records as unchanged, so most of
+the incremental work consisted of confirming observations that were
+already stored. The 165 new observations match the growth reported
+in \cref{tab:operational_observations}.
+
+At the cutoff, the PostgreSQL \path{event} table held 221 NOAA
+HazEL, 1,946 USGS FDSN, 613 USGS Real-time, 18 NTWC and 5 PTWC
+observations, the same counts as the final Gold publication, and a
+query for repeated (\path{source}, \path{external_id}) keys returned
+none.
+
+The database kept its 2,803 observations after the containers were
+stopped and started again, because PostgreSQL stores them in a named
+Docker volume.
 
 \subsection{Gold Publication and Dashboard Integration}
 
@@ -2453,7 +2492,8 @@ and combines them with database and orchestration metadata
 to produce two analytical datasets: Governance and Storytelling.
 
 The Gold publication selected for the final evaluation is
-identified by the timestamp \textbf{PENDING} (UTC).
+identified by the timestamp 20261202\_145634
+(2 December 2026, 14:56:34 UTC).
 
 \begin{table}[H]
     \centering
@@ -2466,8 +2506,8 @@ identified by the timestamp \textbf{PENDING} (UTC).
         \textbf{Rows} &
         \textbf{Size} \\
         \midrule
-        Governance   & PENDING & PENDING \\
-        Storytelling & PENDING & PENDING \\
+        Governance   & 141 & 36 KB \\
+        Storytelling & 812 & 56 KB \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -2476,14 +2516,19 @@ The integrated monitoring application presents both analytical
 views as tabs of a single dashboard, including the
 distance-to-coast attribute for recent earthquakes.
 
-% TODO: Verify the final Gold publication.
-% TODO: Compare consolidated observation counts with PostgreSQL.
-% TODO: Verify dashboard operation at localhost:8050.
-% TODO: Verify the distance-to-coast attribute.
-% TODO: Describe the dashboard refresh validation.
+The publication was produced by running the
+\path{gold_processing} task once with the final code on the
+accumulated Silver data, after the scheduler had been stopped.
+Its unique observations (2,803) match the PostgreSQL
+\path{event} table. The dashboard at \texttt{localhost:8050}
+displayed it as the latest Gold run after \emph{Refresh data}
+was pressed, without restarting the container. All 493 recent
+earthquakes carry a distance to the coast, from 0.4 to
+1,976~km with a median of 58.4~km. The publication is committed
+under \path{datalake_gold/samples/}, so a fresh clone opens the
+dashboard on the same data.
 % TODO: Reference the final dashboard screenshots.
 % TODO: Reference operational evidence files.
-% TODO: Summarize the end-to-end validation results.
 
 \section{Automated Tests}
 % TODO: results of the database tests and the full image run before the final tag.
@@ -2515,7 +2560,7 @@ On 30 November 2026, \texttt{python -m pytest} in the project environment passed
 
 The final data-quality evaluation is based on the Governance
 Gold publication identified by the timestamp
-\textbf{PENDING} (UTC).
+20261202\_145634 (2 December 2026, 14:56:34 UTC).
 
 The evaluation considers consolidated source observations,
 repeated captures, missing information, schema compliance,
@@ -2537,18 +2582,18 @@ principal data-quality indicators of the final publication.
         \textbf{Result} &
         \textbf{Unit} \\
         \midrule
-        Processed Silver rows       & PENDING & records \\
-        Unique source observations  & PENDING & records \\
-        Repeated Silver rows        & PENDING & records \\
-        Repeated-row rate           & PENDING & \% \\
-        Evaluated field values      & PENDING & values \\
-        Missing field values        & PENDING & values \\
-        Overall null rate           & PENDING & \% \\
-        Schema-compliant rows       & PENDING & records \\
-        Schema compliance rate      & PENDING & \% \\
-        Silver files checked        & PENDING & files \\
-        Schema-compliant files      & PENDING & files \\
-        Unique rejected records     & PENDING & records \\
+        Processed Silver rows       & 140,192 & records \\
+        Unique source observations  & 2,803   & records \\
+        Repeated Silver rows        & 137,389 & records \\
+        Repeated-row rate           & 98.00   & \% \\
+        Evaluated field values      & 31,106  & values \\
+        Missing field values        & 413     & values \\
+        Overall null rate           & 1.33    & \% \\
+        Schema-compliant rows       & 2,803   & records \\
+        Schema compliance rate      & 100.00  & \% \\
+        Silver files checked        & 319     & files \\
+        Schema-compliant files      & 319     & files \\
+        Unique rejected records     & 1       & records \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -2557,10 +2602,16 @@ The overall null-rate calculation excludes the structurally
 unavailable tsunami bulletin flag of the historical USGS
 FDSN catalog, consistently with the governance dashboard.
 
-% TODO: Interpret the overall null rate.
-% TODO: Compare the schema compliance rate with the 99% target.
-% TODO: Explain the final repeated-row rate.
-% TODO: Verify the number of unique rejected records.
+The overall null rate of 1.33\% corresponds to 413 missing values,
+all of them in NOAA HazEL; the four other sources have no missing
+values in the evaluated fields. Schema compliance reached 100\% of
+rows and files, above the 99\% target. The repeated-row rate of
+98.00\% is a consequence of polling a rolling 30-day feed every ten
+minutes: USGS Real-time accounts for 137,344 of the 137,389 repeated
+rows, and its 613 unique observations were captured up to 137,957
+times in total. Repetition is consolidated in Gold and does not
+reach PostgreSQL. A single record, from USGS FDSN, was rejected and
+kept in quarantine.
 
 \subsection{Completeness by Source}
 
@@ -2579,13 +2630,13 @@ coordinates from incomplete temporal information.
         \makecell[r]{Missing\\coordinates} &
         \makecell[r]{Incomplete\\timestamps} \\
         \midrule
-        NOAA HazEL     & PENDING & PENDING & PENDING \\
-        USGS FDSN      & PENDING & PENDING & PENDING \\
-        USGS Real-time & PENDING & PENDING & PENDING \\
-        NTWC           & PENDING & PENDING & PENDING \\
-        PTWC           & PENDING & PENDING & PENDING \\
+        NOAA HazEL     & 221   & 9 & 32 \\
+        USGS FDSN      & 1,946 & 0 & 0  \\
+        USGS Real-time & 613   & 0 & 0  \\
+        NTWC           & 18    & 0 & 0  \\
+        PTWC           & 5     & 0 & 0  \\
         \midrule
-        \textbf{Total} & PENDING & PENDING & PENDING \\
+        \textbf{Total} & 2,803 & 9 & 32 \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -2596,10 +2647,17 @@ temporal precision is preserved, allowing the system to
 distinguish partial historical information from fully
 specified earthquake origin times.
 
-% TODO: Identify the sources and fields with the
-% highest missing-value rates.
-% TODO: Distinguish expected structural missing values
-% from unexpected completeness problems.
+NOAA HazEL concentrates the missing values. The NOAA warning status
+is absent for 169 of 221 tsunamis (76.47\%); it is the only field
+above the 20\% threshold that is not configured as structural, so
+the dashboard flags it for review. The reported earthquake magnitude
+and depth (15.84\%) and the NOAA earthquake identifier (15.38\%) are
+configured as expected missing values, because they do not apply to
+tsunamis without an associated earthquake record. The missing origin
+times (14.48\%) and hours and minutes (10.41\%) reflect the temporal
+precision of the historical records. The tsunami bulletin flag of
+USGS FDSN is missing for every record because the catalog CSV does
+not provide it; it is excluded from the overall null rate.
 
 \subsection{Statistical Outlier Results}
 
@@ -2620,18 +2678,18 @@ independently for each source and field.
         \textbf{Rate (\%)} \\
         \midrule
         USGS FDSN &
-        Magnitude & PENDING & PENDING & PENDING \\
+        Magnitude & 1,946 & 86 & 4.42 \\
         USGS FDSN &
-        Depth & PENDING & PENDING & PENDING \\
+        Depth & 1,946 & 298 & 15.31 \\
         USGS Real-time &
-        Magnitude & PENDING & PENDING & PENDING \\
+        Magnitude & 613 & 32 & 5.22 \\
         USGS Real-time &
-        Depth & PENDING & PENDING & PENDING \\
+        Depth & 613 & 53 & 8.65 \\
         NOAA HazEL &
         Maximum water height &
-        PENDING & PENDING & PENDING \\
+        209 & 33 & 15.79 \\
         NOAA HazEL &
-        Runup count & PENDING & PENDING & PENDING \\
+        Runup count & 221 & 34 & 15.38 \\
         \bottomrule
     \end{tabularx}
 \end{table}
@@ -2641,9 +2699,16 @@ indicate poor source quality. Extreme earthquake and tsunami
 measurements may represent genuine hazard events and are
 therefore preserved for further interpretation.
 
-% TODO: Identify fields exceeding the 10% review threshold.
-% TODO: Describe relevant extreme measurements.
-% TODO: Reference the final governance box plots.
+Four fields exceed the 10\% review threshold: USGS FDSN depth
+(15.31\%), NOAA maximum water height (15.79\%), NOAA runup count
+(15.38\%) and the PTWC reported depth (20.00\%, one of only five
+values, 614~km). The depth outliers are intermediate and deep
+earthquakes beyond the upper whisker of 147~km for the catalog and
+163~km for the real-time feed, which reaches 652~km. The tsunami
+distributions are strongly skewed: the median maximum water height
+is 0.2~m while the largest value is 481~m, and the median runup
+count is 3 while the largest is 6,429. These values are retained
+and flagged for review rather than deleted.
 
 \subsection{Observed Data Quality Issues and Resolutions}
 
@@ -2708,10 +2773,14 @@ The final Governance dashboard communicates the evaluated
 quality indicators, configured targets, and corresponding
 review or warning states.
 
-% TODO: Summarize the final data-quality assessment.
-% TODO: Identify remaining limitations and quality warnings.
-% TODO: Reference the final Gold publication and evidence.
-% TODO: Cross-reference the final Governance dashboard figure.
+The final publication meets the schema-compliance target for every
+source and keeps the overall null rate low. The open warnings are
+the NOAA warning-status field, the four outlier rates under review,
+and the low automatic coverage of bulletin links (3 of 18 NTWC
+bulletins and none of the 5 PTWC bulletins accepted, against an
+80\% target), while the tsunami-to-earthquake links reach 88.11\%
+(163 of 185). Pending bulletin links remain available for manual
+review.
 
 \section{Event Matching Evaluation}
 The evaluation covers the \path{caused_by} relations of the 2010--2025 history: 163 accepted relations and 14 pending relations (on 12 tsunamis, because two of them have two candidates). We reviewed a random sample of 30 accepted relations, all 14 pending relations and the nine unlinked tsunamis with an earthquake cause (code~1) listed for review. For each relation we compared the date and time, location and magnitude of the NOAA record with those of the USGS record. The 44 relations were reviewed by hand on the event pages and cross-checked against the HazEL and USGS catalog downloads of 17 November 2026 kept in Bronze, which supplied the NOAA magnitude; both reviews gave the same verdicts. A relation is \emph{correct} when the tsunami record belongs to that earthquake, \emph{incorrect} when it belongs to another one, and \emph{doubtful} when the records cannot decide. The files are \path{final/evidence/matching_sample.csv} and \path{final/evidence/matching_unlinked_tsunamis.csv}.
