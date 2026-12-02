@@ -244,8 +244,317 @@ The distance to the coast is measured to the Natural Earth 1:10m coastline~\cite
 The command-line ingestion (\texttt{ingest.py}) writes one JSON object per line. Every line carries the time in UTC, the level, the logger and the message, and the important events add their own fields: the source and the run identifier with the read, accepted, updated, unchanged and rejected counts when a source is loaded; the number of candidate records when a feed changed; the relation counts when matching finishes; the attempt and the waiting time when a download is retried. A run can therefore be followed, or filtered, by run identifier and source without parsing free text. Setting \texttt{LOG\_FORMAT=text} restores plain lines for reading in a terminal. Inside Airflow the tasks keep Airflow's own handlers, which already store one log per DAG run, task and attempt.
 \section{Data Model}                           % CP 5
 % TODO: ER diagram, canonical event + domain tables; full dictionary in Appendix A.
-\section{Historical and Incremental Ingestion} % CP 6
-% TODO: historical load, 10-minute polling, watermarks, change detection, retries, recovery.
+
+\section{Historical and Incremental Ingestion}
+\label{sec:ingestion_methodology}
+
+The ingestion strategy combines an initial historical load
+with periodic incremental executions. Historical ingestion
+establishes the analytical baseline, while incremental
+ingestion maintains an updated representation of seismic
+activity and official tsunami bulletins.
+
+\subsection{Historical Ingestion}
+
+The historical ingestion covers the period from January 1,
+2010, to December 31, 2025.
+
+Two principal historical sources are used:
+
+\begin{itemize}
+    \item \textbf{NOAA HazEL:} historical tsunami observations
+    in the selected Pacific regions, including event dates,
+    geographic coordinates, reported causes, earthquake
+    attributes, and tsunami measurements.
+
+    \item \textbf{USGS FDSN:} historical earthquake observations
+    with magnitudes greater than or equal to 6.0 within
+    the configured Pacific query area.
+\end{itemize}
+
+Historical observations support cross-source event matching,
+regional analysis, and the comparison of current seismic
+activity with historical earthquake rates.
+
+NOAA HazEL responses are retrieved through pagination,
+while USGS FDSN requests are partitioned by calendar year.
+The USGS count endpoint is used to verify the completeness
+of each yearly extraction.
+
+The initial ingestion also captures the available observations
+from USGS Real-time, NTWC, and PTWC, establishing the
+initial state of the operational sources.
+
+The historical workflow is executed manually through the
+\path{bronze_ingestion} DAG.
+
+\subsection{Incremental Ingestion}
+
+Incremental ingestion maintains the operational database
+without repeating the complete historical extraction.
+
+The system periodically retrieves observations from:
+
+\begin{itemize}
+    \item USGS Real-time GeoJSON feed, containing earthquakes
+    with magnitudes greater than or equal to 4.5 from
+    the previous 30 days.
+
+    \item NTWC Atom feed and associated Common Alerting
+    Protocol (CAP) messages.
+
+    \item PTWC Atom feed and associated CAP messages.
+\end{itemize}
+
+The \path{incremental_ingestion} DAG executes every ten
+minutes.
+
+Since these sources expose overlapping observation windows,
+the system retrieves the available feed and compares its
+observations against the committed PostgreSQL state.
+
+A new Bronze capture is published when the response contains
+new observations, relevant revisions, metadata changes,
+or rejected records requiring processing.
+
+If no unapplied observations or rejected records are found,
+the workflow finishes without publishing an unnecessary
+Bronze capture.
+
+\subsection{USGS Catalog Reconciliation}
+
+The USGS real-time feed has a limited temporal window.
+Consequently, revisions to older earthquakes may no longer
+appear in the operational feed.
+
+To address this limitation, the
+\path{usgs_fdsn_reconciliation} DAG performs a daily
+query against the USGS FDSN catalog.
+
+The query retrieves earthquakes updated since the last
+committed watermark, including a configurable overlap
+of 24 hours.
+
+The reconciliation lower bound is defined as:
+
+\begin{equation}
+    t_{\mathrm{start}} =
+    W_{\mathrm{FDSN}} - 24\,\mathrm{h}
+\end{equation}
+
+where $W_{\mathrm{FDSN}}$ represents the last committed
+USGS FDSN watermark.
+
+An explicit earthquake origin-time lower bound is included
+to prevent the API from restricting the query to its
+default recent period.
+
+This mechanism captures newly cataloged earthquakes and
+revisions that may no longer be available in the real-time
+feed.
+
+\subsection{Watermark Management}
+
+A watermark represents the temporal progress of a source
+based on successfully committed observations.
+
+Watermarks are maintained independently for each source
+in the \path{ingestion_state} table.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Watermark strategy by source.}
+    \label{tab:ingestion_watermark_strategy}
+    \begin{tabularx}{\textwidth}{@{}lYY@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Watermark field} &
+        \textbf{Strategy} \\
+        \midrule
+        NOAA HazEL &
+        Not applicable &
+        Historical refresh based on source identifiers
+        and content comparison. \\
+        \midrule
+        USGS FDSN &
+        Revision timestamp &
+        Daily reconciliation with a 24-hour overlap. \\
+        \midrule
+        USGS Real-time &
+        Revision timestamp &
+        Comparison of observations in the rolling
+        feed against committed records. \\
+        \midrule
+        NTWC &
+        CAP issue timestamp &
+        Re-evaluation of available bulletin identifiers
+        and revisions. \\
+        \midrule
+        PTWC &
+        CAP issue timestamp &
+        Re-evaluation of available bulletin identifiers
+        and revisions. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Watermarks are updated within the same database transaction
+as the corresponding observation changes and ingestion
+audit information.
+
+If the transaction fails, the watermark update is rolled
+back together with the data modifications.
+
+This prevents the system from advancing its ingestion
+state before the corresponding observations have been
+successfully persisted.
+
+For operational feeds, watermarks are not used as the
+sole criterion for accepting observations. Previously
+unseen identifiers can still be processed even when their
+timestamps precede the current watermark.
+
+\subsection{Idempotency and Change Detection}
+
+Idempotency ensures that repeated executions do not create
+additional canonical records for observations that have
+already been stored.
+
+The canonical observation identity is defined as:
+
+\begin{equation}
+    K = (\mathrm{source}, \mathrm{external\_id})
+\end{equation}
+
+A uniqueness constraint in PostgreSQL enforces this
+identity.
+
+The system also computes a SHA-256 content hash from
+the normalized observation attributes.
+
+Incoming observations are compared against their
+committed versions to distinguish the following cases:
+
+\begin{itemize}
+    \item \textbf{New observation:} the source identifier
+    does not exist and a new canonical record is inserted.
+
+    \item \textbf{Updated observation:} relevant content
+    has changed and the corresponding record is updated.
+
+    \item \textbf{Metadata revision:} source revision
+    information has changed without modifying the
+    scientific content.
+
+    \item \textbf{Unchanged observation:} the existing
+    record already contains the same relevant information.
+
+    \item \textbf{Outdated revision:} an older source
+    revision is prevented from overwriting a newer version.
+\end{itemize}
+
+This strategy allows overlapping source responses to be
+processed safely while preserving legitimate revisions.
+
+Idempotency applies to the canonical database records.
+Multiple Bronze and Silver captures may still contain
+the same observation for traceability and auditing purposes.
+
+\subsection{Workflow Orchestration}
+
+Apache Airflow coordinates ingestion, transformation,
+database loading, and analytical publication through
+independent workflows.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Ingestion and processing workflow schedules.}
+    \label{tab:ingestion_workflow_schedules}
+    \begin{tabularx}{\textwidth}{@{}YYl@{}}
+        \toprule
+        \textbf{DAG} &
+        \textbf{Responsibility} &
+        \textbf{Schedule} \\
+        \midrule
+        \path{bronze_ingestion} &
+        Initial historical extraction and operational
+        feed snapshots &
+        Manual \\
+        \midrule
+        \path{incremental_ingestion} &
+        Retrieval of new and revised operational
+        observations &
+        Every 10 min \\
+        \midrule
+        \path{usgs_fdsn_reconciliation} &
+        Reconciliation of earthquake catalog revisions &
+        Daily \\
+        \midrule
+        \path{silver_processing} &
+        Normalization, validation, PostgreSQL loading,
+        and event matching &
+        Every 10 min \\
+        \midrule
+        \path{gold_processing} &
+        Generation of governance and storytelling
+        analytical datasets &
+        Daily \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The Bronze extraction workflows preserve source responses
+and generate manifests containing execution metadata,
+file references, and validation results.
+
+When a validated Bronze publication is available, an
+arrival marker is created.
+
+The Silver workflow uses an Airflow FileSensor to detect
+these markers, process the corresponding Bronze files,
+generate normalized Parquet datasets, and load observations
+into PostgreSQL.
+
+Cross-source event matching is performed after database
+loading.
+
+Arrival markers are removed only after successful loading
+and event matching, allowing incomplete processing
+operations to be retried.
+
+The Gold workflow consolidates Silver observations and
+incorporates database and orchestration metadata to
+generate the analytical datasets consumed by the dashboard.
+
+\subsection{Retries and Failure Handling}
+
+HTTP requests use a 30-second timeout and a retry
+mechanism with exponential backoff.
+
+Failed download attempts are retried after delays of
+two and four seconds before the operation reports
+a persistent error.
+
+Operational sources are evaluated independently.
+When a source fails, successfully retrieved and validated
+responses from other sources can still be published,
+while the failure remains visible in the execution logs.
+
+Database transactions protect observations, ingestion
+audit information, and watermarks against partial
+persistence.
+
+The recovery and idempotency properties are evaluated
+through the automated experiments described in the
+Failure Recovery section.
+
+The implementation improves resilience against temporary
+network failures and repeated executions. However, it
+does not guarantee uninterrupted availability or complete
+recovery of observations that disappear from a source
+during an extended outage.
 
 \section{Data Quality}
 \label{sec:data_quality_methodology}
