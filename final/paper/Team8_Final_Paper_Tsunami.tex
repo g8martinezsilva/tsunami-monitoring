@@ -117,7 +117,7 @@ One Dash application at port 8050 has two tabs that share a header, a Refresh bu
 \end{figure*}
 
 \subsection{Automated Tests}
-The project has 78 automated tests, written as small cases whose answer is known in advance: recorded responses of each source, a few hand-made rows for each Spark rule, and empty or older Gold publications for the dashboard (Table~\ref{tab:tests}). They are collected by \texttt{pytest}; the ones that need Spark run in the Airflow image, and the ones that need PostgreSQL run against a disposable database. All tests that ran passed: 37 in the project environment, the Spark tests of the Gold layer in the image, and the database recovery tests described below.
+The project has 78 automated tests, written as small cases whose answer is known in advance: recorded responses of each source, a few hand-made rows for each Spark rule, and empty or older Gold publications for the dashboard (Table~\ref{tab:tests}). They are collected by \texttt{pytest}; the ones that need Spark run in the Airflow image, and the ones that need PostgreSQL run against a disposable database. All 78 tests passed across the two environments: 57 in the project environment, with a disposable PostgreSQL database, and the remaining 21, which need Spark, in the Airflow image.
 
 \begin{table}[t]
 \centering

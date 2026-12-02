@@ -30,12 +30,16 @@ datalake_gold/*
 !datalake_gold/samples/
 
 # LaTeX build files of the final report
-final/report/*.aux
-final/report/*.fdb_latexmk
-final/report/*.fls
-final/report/*.lof
-final/report/*.log
-final/report/*.lot
-final/report/*.out
-final/report/*.synctex.gz
-final/report/*.toc
+# LaTeX build files of the final report and paper
+final/*/*.aux
+final/*/*.bbl
+final/*/*.blg
+final/*/*.fdb_latexmk
+final/*/*.fls
+final/*/*.lof
+final/*/*.log
+final/*/*.lot
+final/*/*.out
+final/*/*.synctex.gz
+final/*/*.toc
+
