@@ -11,7 +11,7 @@ import plotly.graph_objects as go
 from dash import html
 
 PROJECT = "Tsunami Monitoring System"
-TEAM = "Team 8 — Lina Moreno, Jaider Ávila, Gabriela Martínez"
+TEAM = "Team 8 — Lina Sofia Moreno Guatavita, Jaider Santiago Avila Robles, Gabriela Martínez Silva"
 TOPIC = "Pacific earthquakes, historical tsunamis and official tsunami bulletins"
 
 # Okabe-Ito colours

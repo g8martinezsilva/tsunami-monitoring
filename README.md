@@ -213,7 +213,7 @@ The output goes to `datalake_gold/` as a pair of Parquet directories (`governanc
 - Final report: [final/report/Team8_Final_Report_Tsunami.pdf](final/report/Team8_Final_Report_Tsunami.pdf)
 - IEEE paper: [final/paper/Team8_Final_Paper_Tsunami.pdf](final/paper/Team8_Final_Paper_Tsunami.pdf)
 - Evidence: [final/evidence/](final/evidence/)
-- Poster: pending.
+- Poster: [final/poster/Team8_Poster_Tsunami.pdf](final/poster/Team8_Poster_Tsunami.pdf) (figures in [final/poster/figures/](final/poster/figures/))
 - Presentation slides: pending.
 
 Run the tests from the project environment with `python -m pytest`. Set `TSUNAMI_TEST_DSN` to a disposable PostGIS database to include the database tests. The Spark tests run in the Airflow image (see [pytest.ini](pytest.ini)).
