@@ -1,0 +1,128 @@
+time="2026-12-02T13:26:11-05:00" level=warning msg="Found orphan containers (tsunami-dashboard) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container tsunami-w4-airflow-scheduler-run-6b6c625d6290 Creating 
+ Container tsunami-w4-airflow-scheduler-run-6b6c625d6290 Created 
+..Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+26/12/02 18:26:19 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+26/12/02 18:26:19 WARN SparkConf: Note that spark.local.dir will be overridden by the value set by the cluster manager (via SPARK_LOCAL_DIRS in mesos/standalone/kubernetes and LOCAL_DIRS in YARN).
+[Stage 0:>                                                          (0 + 2) / 2]                                                                                /usr/local/lib/python3.12/socket.py:791: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 42036), raddr=('127.0.0.1', 42711)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/conversion.py:485: DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+  if should_localize and is_datetime64tz_dtype(s.dtype) and s.dt.tz is not None:
+/usr/local/lib/python3.12/socket.py:791: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 60978), raddr=('127.0.0.1', 45969)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+no coastline at /tmp/tmp5r9njbtm/none.geojson: distance_to_coast_km left empty
+/usr/local/lib/python3.12/socket.py:791: ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 35310), raddr=('127.0.0.1', 43007)>
+  self._sock = None
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.sss.....sssssINFO:airflow.configuration:Reading the config from /opt/airflow/airflow.cfg
+INFO:airflow.settings:Configured default timezone UTC
+[2026-12-02T18:26:32.415+0000] {dagbag.py:588} INFO - Filling up the DagBag from /opt/final/airflow/dags/gold_processing_dag.py
+.26/12/02 18:26:33 WARN SparkConf: Note that spark.local.dir will be overridden by the value set by the cluster manager (via SPARK_LOCAL_DIRS in mesos/standalone/kubernetes and LOCAL_DIRS in YARN).
+[2026-12-02T18:26:34.005+0000] {gold.py:297} INFO - Gold input earthquakes: 2 Silver snapshots
+[2026-12-02T18:26:34.961+0000] {gold.py:297} INFO - Gold input tsunami_events: 2 Silver snapshots
+[2026-12-02T18:26:35.265+0000] {gold.py:297} INFO - Gold input tsunami_bulletins: 2 Silver snapshots
+[2026-12-02T18:26:35.521+0000] {gold.py:297} INFO - Gold input rejected_records: 3 Silver snapshots
+[2026-12-02T18:26:35.535+0000] {gold.py:92} INFO - Gold reading temporary Parquet compatibility copy for /tmp/tmp8e93tfii/silver/rejected_records/rejected_records_20261119_010000.parquet
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=7, family=2, type=1, proto=6, laddr=('127.0.0.1', 39236), raddr=('127.0.0.1', 45515)>
+[Stage 9:>                                                          (0 + 2) / 2]                                                                                /usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 51932), raddr=('127.0.0.1', 36493)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 50766), raddr=('127.0.0.1', 39037)>
+[Stage 42:>                                                         (0 + 2) / 4][Stage 43:>   (0 + 2) / 4][Stage 44:>   (0 + 0) / 4][Stage 45:>   (0 + 0) / 4][Stage 44:===>(3 + 1) / 4][Stage 45:>   (0 + 1) / 4][Stage 46:>   (0 + 0) / 4][Stage 46:>   (0 + 2) / 4][Stage 47:>   (0 + 0) / 4][Stage 48:>   (0 + 0) / 4][Stage 48:====>             (1 + 2) / 4][Stage 50:>                 (0 + 0) / 1][Stage 54:==========================================================(1 + 0) / 1]                                                                                [Stage 83:>                                                         (0 + 1) / 1]                                                                                /usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 46672), raddr=('127.0.0.1', 42585)>
+[2026-12-02T18:26:54.753+0000] {gold.py:325} INFO - Gold input earthquakes/usgs_fdsn: 1 processed rows, 1 unique observations, 0 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:26:54.754+0000] {gold.py:325} INFO - Gold input earthquakes/usgs_realtime: 2 processed rows, 1 unique observations, 1 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:26:54.754+0000] {gold.py:325} INFO - Gold input tsunami_events/noaa_hazel: 442 processed rows, 221 unique observations, 221 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:26:54.755+0000] {gold.py:325} INFO - Gold input tsunami_bulletins/ptwc: 4 processed rows, 2 unique observations, 2 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:26:54.755+0000] {gold.py:325} INFO - Gold input rejected_records/noaa_hazel: None processed rows, None unique observations, None repeated rows, 6 processed rejections, 5 unique rejections
+[2026-12-02T18:26:54.755+0000] {gold.py:331} INFO - Gold output governance: 42 indicator rows in /tmp/tmp8e93tfii/gold/governance_20261202_182654.parquet
+[2026-12-02T18:26:54.938+0000] {gold.py:333} INFO - Gold output storytelling: 8 indicator rows in /tmp/tmp8e93tfii/gold/storytelling_20261202_182654.parquet
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 55552), raddr=('127.0.0.1', 38971)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 37866), raddr=('127.0.0.1', 45339)>
+..[2026-12-02T18:26:55.847+0000] {gold.py:92} INFO - Gold reading temporary Parquet compatibility copy for /tmp/tmp8e93tfii/historical-silver/earthquakes_20261117_015000.parquet
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 47840), raddr=('127.0.0.1', 42535)>
+[2026-12-02T18:26:56.245+0000] {gold.py:297} INFO - Gold input earthquakes: 3 Silver snapshots
+[2026-12-02T18:26:56.248+0000] {gold.py:92} INFO - Gold reading temporary Parquet compatibility copy for /tmp/tmp8e93tfii/historical-silver/earthquakes_20261117_015000.parquet
+[2026-12-02T18:26:56.433+0000] {gold.py:297} INFO - Gold input tsunami_bulletins: 2 Silver snapshots
+[2026-12-02T18:26:56.436+0000] {gold.py:92} INFO - Gold reading temporary Parquet compatibility copy for /tmp/tmp8e93tfii/historical-silver/tsunami_bulletins_20261117_015000.parquet
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 46008), raddr=('127.0.0.1', 38359)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 53262), raddr=('127.0.0.1', 32899)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 45934), raddr=('127.0.0.1', 33497)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 44568), raddr=('127.0.0.1', 41057)>
+[2026-12-02T18:27:03.852+0000] {gold.py:325} INFO - Gold input earthquakes/usgs_realtime: 4 processed rows, 3 unique observations, 1 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:27:03.852+0000] {gold.py:325} INFO - Gold input tsunami_bulletins/ptwc: 3 processed rows, 2 unique observations, 1 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:27:03.853+0000] {gold.py:331} INFO - Gold output governance: 21 indicator rows in /tmp/tmp8e93tfii/historical-gold/governance_20261202_182703.parquet
+[2026-12-02T18:27:03.991+0000] {gold.py:333} INFO - Gold output storytelling: 3 indicator rows in /tmp/tmp8e93tfii/historical-gold/storytelling_20261202_182703.parquet
+../usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 42056), raddr=('127.0.0.1', 36515)>
+..[2026-12-02T18:27:04.697+0000] {gold.py:297} INFO - Gold input earthquakes: 2 Silver snapshots
+[2026-12-02T18:27:04.841+0000] {gold.py:297} INFO - Gold input tsunami_events: 2 Silver snapshots
+[2026-12-02T18:27:04.995+0000] {gold.py:297} INFO - Gold input tsunami_bulletins: 2 Silver snapshots
+[2026-12-02T18:27:05.159+0000] {gold.py:297} INFO - Gold input rejected_records: 3 Silver snapshots
+[2026-12-02T18:27:05.161+0000] {gold.py:92} INFO - Gold reading temporary Parquet compatibility copy for /tmp/tmp8e93tfii/silver/rejected_records/rejected_records_20261119_010000.parquet
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 43466), raddr=('127.0.0.1', 45313)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 60132), raddr=('127.0.0.1', 39763)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 59366), raddr=('127.0.0.1', 37777)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 52580), raddr=('127.0.0.1', 37015)>
+[2026-12-02T18:27:15.491+0000] {gold.py:325} INFO - Gold input earthquakes/usgs_fdsn: 1 processed rows, 1 unique observations, 0 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:27:15.492+0000] {gold.py:325} INFO - Gold input earthquakes/usgs_realtime: 2 processed rows, 1 unique observations, 1 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:27:15.494+0000] {gold.py:325} INFO - Gold input tsunami_events/noaa_hazel: 442 processed rows, 221 unique observations, 221 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:27:15.494+0000] {gold.py:325} INFO - Gold input tsunami_bulletins/ptwc: 4 processed rows, 2 unique observations, 2 repeated rows, None processed rejections, None unique rejections
+[2026-12-02T18:27:15.495+0000] {gold.py:325} INFO - Gold input rejected_records/noaa_hazel: None processed rows, None unique observations, None repeated rows, 6 processed rejections, 5 unique rejections
+[2026-12-02T18:27:15.498+0000] {gold.py:331} INFO - Gold output governance: 42 indicator rows in /tmp/tmp8e93tfii/gold/governance_20261202_182715.parquet
+[2026-12-02T18:27:15.821+0000] {gold.py:333} INFO - Gold output storytelling: 8 indicator rows in /tmp/tmp8e93tfii/gold/storytelling_20261202_182715.parquet
+.[Stage 0:>    (0 + 2) / 2][Stage 1:>    (0 + 0) / 2][Stage 2:>    (0 + 0) / 2][Stage 1:>    (0 + 2) / 2][Stage 2:>    (0 + 0) / 2][Stage 3:>    (0 + 0) / 2]                                                                                [Stage 5:>                                                          (0 + 2) / 2][Stage 6:>                                                          (0 + 2) / 2]                                                                                /usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 52282), raddr=('127.0.0.1', 42065)>
+./usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 48122), raddr=('127.0.0.1', 39557)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 45360), raddr=('127.0.0.1', 38361)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 47450), raddr=('127.0.0.1', 39911)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 48160), raddr=('127.0.0.1', 41331)>
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:563 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:379 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:563 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:379 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 58918), raddr=('127.0.0.1', 42317)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 36446), raddr=('127.0.0.1', 43987)>
+../usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 50892), raddr=('127.0.0.1', 42607)>
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/conversion.py:485 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+[Stage 66:==> (1 + 1) / 2][Stage 67:>   (0 + 1) / 2][Stage 68:>   (0 + 0) / 2][Stage 67:=========>        (1 + 1) / 2][Stage 68:>                 (0 + 1) / 2]                                                                                /usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 54268), raddr=('127.0.0.1', 43997)>
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:563 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:379 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:563 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/home/airflow/.local/lib/python3.12/site-packages/pyspark/sql/pandas/types.py:379 DeprecationWarning: is_datetime64tz_dtype is deprecated and will be removed in a future version. Check `isinstance(dtype, pd.DatetimeTZDtype)` instead.
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 52416), raddr=('127.0.0.1', 45781)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 57150), raddr=('127.0.0.1', 40869)>
+[Stage 129:>                (0 + 2) / 2][Stage 130:>                (0 + 0) / 2][Stage 130:>                (0 + 2) / 2][Stage 131:>                (0 + 0) / 2][Stage 131:>                (0 + 2) / 2][Stage 133:>                (0 + 0) / 1]                                                                                /usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 52042), raddr=('127.0.0.1', 36569)>
+..[2026-12-02T18:27:34.189+0000] {incremental.py:91} INFO - ntwc: no unapplied observations in the feed
+[2026-12-02T18:27:34.207+0000] {downloads.py:43} INFO - saved /tmp/tmp73jh_y68/ntwc_20261119_120000.xml (1,986 bytes)
+[2026-12-02T18:27:34.208+0000] {downloads.py:43} INFO - saved /tmp/tmp73jh_y68/ntwc_cap1_20261119_120000.xml (4,329 bytes)
+[2026-12-02T18:27:34.209+0000] {incremental.py:98} INFO - ntwc: 1 candidate(s) and 0 rejected of 1
+[2026-12-02T18:27:34.211+0000] {incremental.py:152} INFO - manifest saved: /tmp/tmp73jh_y68/bronze_manifest_20261119_120000_feeds.json
+.[2026-12-02T18:27:34.263+0000] {incremental.py:91} INFO - ptwc: no unapplied observations in the feed
+.[2026-12-02T18:27:34.273+0000] {incremental.py:118} INFO - usgs_fdsn: no event updated after 2026-11-18T12:00:00
+.[2026-12-02T18:27:34.369+0000] {downloads.py:43} INFO - saved /tmp/tmpgymspjqo/usgs_realtime_20261119_120000.geojson (2,303 bytes)
+[2026-12-02T18:27:34.370+0000] {incremental.py:98} INFO - usgs_realtime: 2 candidate(s) and 0 rejected of 3
+.[2026-12-02T18:27:34.444+0000] {incremental.py:91} INFO - usgs_realtime: no unapplied observations in the feed
+[2026-12-02T18:27:34.464+0000] {incremental.py:91} INFO - usgs_realtime: no unapplied observations in the feed
+.[2026-12-02T18:27:34.553+0000] {load.py:299} INFO - usgs_realtime: run 123 {'read': 1, 'accepted': 0, 'updated': 1, 'unchanged': 0, 'rejected': 0}
+[2026-12-02T18:27:34.565+0000] {load.py:299} INFO - noaa_hazel: run 123 {'read': 1, 'accepted': 0, 'updated': 1, 'unchanged': 0, 'rejected': 0}
+[2026-12-02T18:27:34.585+0000] {load.py:299} INFO - ntwc: run 123 {'read': 1, 'accepted': 0, 'updated': 1, 'unchanged': 0, 'rejected': 0}
+..[2026-12-02T18:27:34.610+0000] {load.py:299} INFO - usgs_realtime: run 123 {'read': 1, 'accepted': 1, 'updated': 0, 'unchanged': 0, 'rejected': 0}
+.[2026-12-02T18:27:34.629+0000] {load.py:299} INFO - usgs_realtime: run 123 {'read': 1, 'accepted': 0, 'updated': 0, 'unchanged': 1, 'rejected': 0}
+[2026-12-02T18:27:34.649+0000] {load.py:299} INFO - usgs_realtime: run 123 {'read': 1, 'accepted': 0, 'updated': 0, 'unchanged': 1, 'rejected': 0}
+.[2026-12-02T18:27:34.680+0000] {load.py:299} INFO - usgs_realtime: run 123 {'read': 1, 'accepted': 0, 'updated': 0, 'unchanged': 1, 'rejected': 0}
+..sssssssssssssss[2026-12-02T18:27:34.702+0000] {silver_processing_dag.py:59} INFO - new Bronze runs: ['bronze_manifest_test.json']
+[2026-12-02T18:27:34.703+0000] {silver_processing_dag.py:70} INFO - bronze_manifest_test.json -> {}
+.sssssssss[Stage 0:>                  (0 + 2) / 2][Stage 1:>                  (0 + 0) / 2][Stage 1:>                                                          (0 + 2) / 2]                                                                                /usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 33464), raddr=('127.0.0.1', 40719)>
+./usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 52910), raddr=('127.0.0.1', 40143)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 45758), raddr=('127.0.0.1', 39779)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 43752), raddr=('127.0.0.1', 36963)>
+./usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 33732), raddr=('127.0.0.1', 43555)>
+/usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 35068), raddr=('127.0.0.1', 45381)>
+./usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 56956), raddr=('127.0.0.1', 43369)>
+./usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 40950), raddr=('127.0.0.1', 36301)>
+./usr/local/lib/python3.12/socket.py:791 ResourceWarning: unclosed <socket.socket fd=8, family=2, type=1, proto=6, laddr=('127.0.0.1', 35058), raddr=('127.0.0.1', 42033)>
+..ssssss
+----------------------------------------------------------------------
+Ran 78 tests in 85.642s
+
+OK (skipped=38)
+[2026-12-02T18:27:41.287+0000] {clientserver.py:543} INFO - Closing down clientserver connection

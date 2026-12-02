@@ -169,7 +169,35 @@
     % -------------------------------------------------------------------
     \chapter*{Abstract}
     \addcontentsline{toc}{chapter}{Abstract}
-% TODO (all, last): purpose, methods, results and conclusions in about 250 words, readable without the rest.
+
+This report presents the Tsunami Monitoring System, a multi-source data
+ingestion and analysis system for a Pacific monitoring analyst. The
+system integrates two historical sources, the NOAA/NCEI Global
+Historical Tsunami Database and the USGS FDSN earthquake catalog for
+2010--2025, with three incremental sources: the USGS real-time
+earthquake feed and the Atom and CAP feeds of the NTWC and PTWC tsunami
+warning centers. A Medallion architecture keeps the raw responses in
+Bronze, normalises and validates them in Silver, loads them
+idempotently into a PostgreSQL/PostGIS canonical model with watermarks
+and quarantine, and publishes governance and storytelling indicators in
+Gold with PySpark. Apache Airflow schedules the workflows, and a Plotly
+Dash application presents both views at \texttt{localhost:8050}. A
+rule-based matching engine links tsunamis and bulletins to the
+earthquakes they describe, and the Tsunami Relevance Level prioritises
+earthquakes of magnitude 6 or more from their magnitude, depth and
+earlier tsunamis nearby.
+
+During four and a half days of operation, 325 source loads finished
+without failure and the database grew from 2,638 to 2,803 observations
+with no repeated keys. The final publication reached 100\% schema
+compliance and a 1.33\% null rate. A reviewed sample of 30 accepted
+tsunami--earthquake links contained no error, while only 3 of 23
+bulletins were linked automatically. The relevance level rated 89.6\%
+of the 163 tsunami-linked historical earthquakes MODERATE or higher and
+1.4\% of the others HIGH, and a sensitivity analysis showed that the
+magnitude bands drive its behaviour. All 78 automated tests passed. The
+system is a monitoring and correlation aid; it does not predict
+tsunamis.
 
     % -------------------------------------------------------------------
     % Contents, list of figures, list of tables, glossary
@@ -209,28 +237,400 @@
 % =====================================================================
 
 \chapter{Introduction}
-% TODO: the hazard (Pacific tsunamis from earthquakes) and why monitoring matters (CP 2).
-% TODO: the functional user, the Pacific monitoring analyst, and the questions they ask (CP 2).
-% Source: Workshop 1 report, chapters 1-2.
+\label{ch:introduction}
+
+\section{The Hazard}
+\label{sec:hazard}
+
+A tsunami is a series of long ocean waves produced by the sudden
+displacement of a large volume of water. Most tsunamis are caused by
+large undersea earthquakes; landslides, volcanic eruptions and
+meteorological events cause the rest. In the NOAA/NCEI record used by
+this project~\cite{noaa_hazel}, 36 of the 221 Pacific tsunamis of
+2010--2025 have a cause other than an earthquake.
+
+Tsunamis can reach coasts thousands of kilometres from their source
+and cause major loss of life, as in the 2011 Tohoku earthquake
+($M$~9.1), which is part of the project's historical record. A large
+Pacific earthquake is published by the USGS within
+minutes~\cite{usgs_realtime}, and the National Tsunami Warning Center
+(NTWC) and the Pacific Tsunami Warning Center (PTWC) publish official
+messages about it~\cite{tsunami_centers}. Judging whether a new
+earthquake deserves attention, however, also requires the historical
+tsunami record of its region, and the four kinds of data use different
+formats, identifiers, clocks and magnitude types.
+
+The Tsunami Monitoring System brings five official sources into one
+canonical model, keeps that model updated through incremental
+ingestion, compares current seismic activity with the 2010--2025
+record, and summarises each significant earthquake with the
+Tsunami Relevance Level defined in Workshop~1. The system supports
+monitoring and correlation; it does \textbf{not} predict tsunamis, and
+official warnings come only from the tsunami warning centers.
+
+\section{Functional User}
+\label{sec:functional_user}
+
+The functional user is a \textbf{monitoring analyst in a coastal
+emergency-management office} facing the Pacific, for example an analyst
+supporting the Colombian Pacific coast. The analyst is familiar with
+earthquake magnitude and depth but is not a seismologist, and works
+from a desktop browser during routine shifts and when a large
+earthquake is reported.
+
+The system supports four decisions of this user:
+
+\begin{itemize}
+    \item which recent earthquakes deserve attention;
+    \item whether an official tsunami bulletin exists for an
+    earthquake and what it says;
+    \item whether an earthquake is unusual compared with the
+    historical record of its region;
+    \item whether the data on screen are fresh and complete enough to
+    brief others.
+\end{itemize}
+
+Without the system, these questions require visiting the USGS
+earthquake map, the tsunami.gov feeds and the NOAA database separately
+and matching their records by hand. The dashboard brings them together
+on one map with a common time base, the historical context and an
+explicit data-health view. Official decisions remain with the warning
+centers and national authorities.
+
+\section{User Stories}
+\label{sec:user_stories}
+
+\Cref{tab:user_stories} lists the user stories defined in Workshop~1,
+prioritised with the MoSCoW method (Must, Should, Could, Won't). They
+guide the dashboard design and its usability review.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{User stories of the monitoring analyst.}
+    \label{tab:user_stories}
+    \begin{tabularx}{\textwidth}{@{}lL{1.8cm}Yc@{}}
+        \toprule
+        \textbf{ID} & \textbf{Type} & \textbf{Story} & \textbf{MoSCoW} \\
+        \midrule
+        US1 & Monitoring &
+        As a monitoring analyst, I want to see on a map the earthquakes
+        with $M \geq 4.5$ in the Pacific from the last 24 hours and
+        7 days, so that I know what is new. & Must \\
+        US2 & Monitoring &
+        As a monitoring analyst, I want to see the latest NTWC and PTWC
+        bulletin next to the earthquake it refers to, so that the
+        official assessment is always visible. & Must \\
+        US3 & Analysis &
+        As a monitoring analyst, I want to compare a new $M \geq 6$
+        earthquake with the historical earthquakes and tsunamis of the
+        same region, so that I can tell whether it is unusual. & Must \\
+        US4 & Analysis &
+        As a monitoring analyst, I want each $M \geq 6$ earthquake to
+        show its relevance level and the inputs behind it, so that I
+        can prioritise attention and explain the level. & Should \\
+        US5 & Trust &
+        As a monitoring analyst, I want to see the last successful run
+        and the watermark age of every source, so that I know how fresh
+        the data are. & Must \\
+        US6 & Trust &
+        As a monitoring analyst, I want to see rejected records and
+        data-quality flags, so that I know how complete and reliable
+        the data are. & Should \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
 
 \chapter{Literature Review}
-% TODO: existing systems and data: PTWC/NTWC bulletins, USGS feeds and catalog, NOAA/NCEI tsunami database.
-% TODO: methods we build on: medallion architecture, incremental ingestion with watermarks,
-%       record linkage between catalogs, hazard indicators, dashboard design (Okabe-Ito).
-% TODO: the gap our project fills.
+
+\section{Existing Systems and Data}
+
+Tsunami warnings for the Pacific are issued by national and regional
+centers. In the United States, the National Tsunami Warning Center and
+the Pacific Tsunami Warning Center publish their messages on
+tsunami.gov~\cite{tsunami_centers}, as Atom feeds whose entries link to
+messages in the Common Alerting Protocol (CAP), an OASIS standard that
+encodes the event, severity, urgency, certainty and affected area of an
+alert~\cite{oasiscap}. Bernard and Titov~\cite{bernardtitov2015}
+describe how warning systems evolved from seismic data alone to
+products based on sea-level observations and inundation models, and
+note that each major destructive tsunami triggered new investment in
+warning capabilities. These centers are the only official source of
+warnings; the project consumes their messages and does not replace
+them.
+
+The seismic and historical record is published separately. The USGS
+offers real-time GeoJSON feeds of recent earthquakes and the FDSN event
+service for its catalog~\cite{usgs_realtime,usgs_fdsn}, and the
+NOAA/NCEI Global Historical Tsunami Database documents past tsunamis
+with their cause, validity and observed heights~\cite{noaa_hazel}.
+Multi-hazard platforms such as the Global Disaster Alert and
+Coordination System (GDACS), a joint initiative of the United Nations
+and the European Commission, compute automatic alert levels for
+earthquakes and tsunamis aimed at international humanitarian
+response~\cite{gdacs}. None of these services, however, places a new
+earthquake next to the historical tsunami record of its region and the
+official bulletins in a single view, or tells the user how fresh and
+complete the underlying data are.
+
+\section{Methods the Project Builds On}
+
+\paragraph{Layered data architecture.} The Medallion architecture
+organises data in Bronze, Silver and Gold layers whose structure and
+quality improve at each step~\cite{medallion}. The project keeps raw
+responses unchanged in Bronze so that any result can be reprocessed
+from the original evidence.
+
+\paragraph{Incremental processing.} Sources that are polled
+periodically return overlapping and revised records. Akidau et
+al.~\cite{akidau2015} formalise watermarks as the point up to which
+input is considered complete, and Kleppmann~\cite{kleppmann2017}
+discusses idempotent writes and change detection as the basis of
+reliable data pipelines. The project applies both ideas: one watermark
+per source, advanced only in the same transaction as the data, and
+upserts keyed by source and external identifier with content hashes.
+
+\paragraph{Record linkage.} Deciding whether records from different
+sources describe the same entity is a record-linkage problem. Fellegi
+and Sunter~\cite{fellegi1969} established its probabilistic
+formulation, and Christen~\cite{christen2012} reviews deterministic and
+probabilistic matching and the role of clerical review. The project
+uses a deterministic rule on time, distance and magnitude, and sends
+ambiguous candidates to manual review instead of choosing between them.
+
+\paragraph{Historical comparison.} Comparing current seismicity with a
+historical rate usually assumes a Poisson process. Gardner and
+Knopoff~\cite{gardner1974} showed that this assumption holds only after
+aftershocks are removed, which is why the project presents its Poisson
+comparison as descriptive.
+
+\paragraph{Data quality and visual design.} Wang and
+Strong~\cite{wang1996} define data quality from the consumer's point of
+view, through dimensions such as completeness, accuracy and timeliness;
+the governance view reports indicators of these dimensions. The
+dashboard colours follow the Okabe--Ito palette, designed to remain
+distinguishable for readers with colour vision
+deficiency~\cite{okabeito,wong2011}.
+
+\section{Gap Addressed}
+
+The official sources are reliable but fragmented, and automatic alert
+platforms target humanitarian response rather than the routine
+monitoring of a coastal office. The project fills this gap with a
+reproducible pipeline that integrates the five sources into one
+auditable model, links their records with a reviewable rule, compares
+current activity with the regional record, and shows the analyst both
+the situation and the health of the data behind it.
 
 \chapter{Objectives}
-% TODO: general objective and 4-6 specific objectives, each one checkable in Chapter 9.
+\label{ch:objectives}
+
+\section*{General Objective}
+
+Design and implement a multi-source data ingestion and analysis system
+that integrates historical and continuously updated information about
+Pacific earthquakes, tsunamis and official tsunami bulletins, detects
+new and revised records, and presents analytical indicators about the
+current situation to a Pacific monitoring analyst.
+
+\section*{Specific Objectives}
+
+Each objective states the evidence used to check it in the
+Discussion chapter.
+
+\begin{enumerate}[label=\textbf{SO\arabic*.}, leftmargin=*]
+    \item \textbf{Historical ingestion.} Load the 2010--2025 records of
+    two historical sources with different formats, NOAA HazEL (JSON
+    REST API) and the USGS FDSN catalog (CSV), through an idempotent
+    bulk load. \emph{Evidence:} the observation counts of
+    \cref{sec:system_operation} and the absence of repeated
+    (\path{source}, \path{external_id}) keys.
+
+    \item \textbf{Incremental ingestion.} Poll the USGS Real-time feed
+    and the NTWC and PTWC feeds every ten minutes, reconcile the USGS
+    catalog daily, detect new and revised records, and advance each
+    watermark only after a successful commit. \emph{Evidence:} the
+    ingestion audit of \cref{sec:system_operation} and the
+    failure-recovery experiments of \cref{sec:failure_recovery}.
+
+    \item \textbf{Canonical model and data quality.} Normalise the five
+    sources into one canonical model with domain tables, validate them,
+    quarantine invalid records, and publish data-quality indicators with
+    configured thresholds. \emph{Evidence:} the data model of
+    \cref{sec:data_model} and the results of
+    \cref{sec:data_quality_results}.
+
+    \item \textbf{Event identification.} Link NOAA tsunamis and official
+    bulletins to the USGS earthquakes they describe with a documented,
+    parameterised rule, and evaluate the rule on a reviewed sample.
+    \emph{Evidence:} \cref{sec:event_identification,sec:matching_evaluation}.
+
+    \item \textbf{Analytics and hazard indicator.} Provide temporal and
+    geographic analysis, a historical-versus-current comparison, and
+    the Tsunami Relevance Level with a validation and a sensitivity
+    analysis of its parameters. \emph{Evidence:}
+    \cref{sec:analytical_methods,sec:sensitivity}.
+
+    \item \textbf{Monitoring dashboard.} Present the current situation,
+    the official bulletins, the historical context and the data health
+    in a single Plotly Dash application at \texttt{localhost:8050} that
+    answers the user stories of \cref{tab:user_stories}.
+    \emph{Evidence:} the dashboard documentation of
+    \cref{sec:dashboard_design} and its usability review.
+
+    \item \textbf{Engineering practice.} Keep configuration outside the
+    code, write structured logs, cover the main rules with automated
+    tests based on recorded fixtures, and make the system reproducible
+    with Docker Compose. \emph{Evidence:}
+    \cref{sec:system_architecture,sec:automated_tests}.
+\end{enumerate}
 
 \chapter{Scope}
-% TODO: included: Pacific query area, 2010-2025 history, 10-minute incremental polling, 5 sources.
-% TODO: excluded: forecasting, inundation modelling, issuing warnings.
+\label{ch:scope}
+
+\section*{Included}
+
+\begin{itemize}
+    \item \textbf{Hazard:} tsunamis in the Pacific basin and the
+    earthquakes that may be related to them.
+
+    \item \textbf{Sources:} five official sources: NOAA HazEL and the
+    USGS FDSN catalog as historical sources, and the USGS Real-time
+    feed, NTWC and PTWC as incremental sources
+    (\cref{sec:data_sources}).
+
+    \item \textbf{Geographic area:} NOAA HazEL Pacific region codes
+    80--89, and the USGS query rectangle between latitudes $-60^\circ$
+    and $65^\circ$ and longitudes $100^\circ$ and $300^\circ$, which is
+    also applied to the worldwide real-time feed. In Workshop~1 this
+    area was checked against the Marine Regions Pacific polygons with a
+    100~km margin~\cite{goas}.
+
+    \item \textbf{Historical period:} 1 January 2010 to 31 December
+    2025.
+
+    \item \textbf{Magnitude thresholds:} $M \geq 4.5$ for the
+    recent-earthquake view, which is the threshold of the USGS
+    past-month feed, and $M \geq 6$ for the historical comparison and
+    the relevance level, so that both sides of each comparison use the
+    same criterion.
+
+    \item \textbf{Current situation:} earthquakes of the last 24 hours,
+    7 days and 30 days relative to the Gold publication, and the latest
+    messages of each warning center.
+
+    \item \textbf{Update frequency:} incremental polling every ten
+    minutes, daily USGS catalog reconciliation and a daily Gold
+    publication.
+
+    \item \textbf{Deployment:} a local Docker Compose stack with
+    PostgreSQL/PostGIS, Apache Airflow, PySpark in local mode and a
+    Plotly Dash dashboard.
+\end{itemize}
+
+\section*{Excluded}
+
+\begin{itemize}
+    \item Predicting tsunamis, issuing warnings, or replacing the
+    tsunami warning centers and national authorities.
+    \item Modelling wave propagation, run-up or inundation.
+    \item Loading individual run-up observations; only the run-up
+    count of each NOAA event is kept.
+    \item Rating tsunamis caused by landslides, volcanoes or
+    meteorological events with the relevance level, which is defined
+    for earthquakes only.
+    \item Tsunamis in lakes and rivers outside the maritime scope.
+    \item Colombian national sources, whose programmatic access was not
+    demonstrated in Workshop~1.
+\end{itemize}
 
 \chapter{Assumptions}
-% TODO: about the data (source timestamps, USGS ids), the user, and the system (one laptop, Docker).
+\label{ch:assumptions}
+
+\section*{About the Data}
+
+\begin{itemize}
+    \item NOAA HazEL date and time values are in UTC, and its depths
+    and maximum water heights are in kilometres and metres, as stated
+    in the HazEL search forms.
+    \item A USGS event identifier denotes the same earthquake in the
+    real-time feed and in the FDSN catalog, which allows both records
+    to be linked as an identity candidate.
+    \item The USGS \texttt{updated} field increases whenever a record
+    is revised, so it can serve as the revision watermark.
+    \item A CAP \texttt{identifier} denotes one bulletin, so a new
+    identifier is a new official message.
+    \item HazEL records have no update timestamp, so a historical
+    refresh compares them by identifier and content hash.
+    \item Earthquakes without an accepted link to a NOAA tsunami are
+    not proof that no tsunami occurred.
+\end{itemize}
+
+\section*{About the User}
+
+\begin{itemize}
+    \item The analyst understands earthquake magnitude and depth but is
+    not a seismologist, and uses the dashboard from a desktop browser.
+    \item The analyst reads the relevance level as a prioritisation aid
+    and relies on the warning centers for official decisions.
+\end{itemize}
+
+\section*{About the System}
+
+\begin{itemize}
+    \item The stack runs on one laptop with about 7~GB of memory, so
+    Spark runs in local mode with two threads and a 1~GB driver.
+    \item The sources remain publicly available without API keys
+    during the project, within their documented rate limits.
+    \item Polling every ten minutes is frequent enough for the
+    analyst's needs, although a bulletin published and removed between
+    two polls cannot be recovered.
+    \item The computer may be turned off between sessions; the
+    persistent volumes and watermarks let the pipeline resume without
+    a new historical load.
+\end{itemize}
 
 \chapter{Limitations}
-% TODO: data availability (CAP bulletins only while live), time, hardware (7 GB laptop).
+
+\section*{Data Availability}\addcontentsline{toc}{section}{Data Availability}
+
+The NTWC and PTWC Atom feeds keep only their latest messages, so
+official bulletins can be captured only while the feeds are being
+polled. A bulletin published and removed between two polls, or while
+the computer was turned off, cannot be recovered. During the four and
+a half days of operation the system captured 18 NTWC and 5 PTWC
+bulletins; PTWC published none after 30 November. Earthquakes are less
+affected: every poll reads the whole 30-day USGS Real-time feed, and
+the daily FDSN reconciliation recovers catalog revisions after an
+interruption.
+
+The historical catalog contains only earthquakes of magnitude 6 or
+more, so tsunamis caused by smaller earthquakes cannot be linked to
+their source (\cref{sec:matching_evaluation}). The automatic linking
+of bulletins to earthquakes is also limited: only 3 of 18 NTWC and
+none of the 5 PTWC bulletins were accepted automatically, and the rest
+wait for manual review. The 2010--2025 history is short and uneven
+across regions, and preliminary magnitudes and depths change after
+publication.
+
+\section*{Time}\addcontentsline{toc}{section}{Time}
+
+The operational evaluation covers about four and a half days, with
+interruptions when the computer was turned off, so it shows the
+behaviour of the pipeline over days rather than months. The usability
+review was carried out by the team from the analyst's perspective,
+not with external users.
+
+\section*{Hardware}\addcontentsline{toc}{section}{Hardware}
+
+The whole stack runs on one laptop with about 7~GB of memory. PySpark
+runs in local mode with two threads and a 1~GB driver, and the
+Workshop~1 test of the 100~km maritime margin exhausted the memory of
+that laptop. The deployment has a single instance of every service, so
+it offers no high availability: while the computer is off, no source
+is polled.
+
+\section*{Indicators}\addcontentsline{toc}{section}{Indicators}
 
 The Tsunami Relevance Level is a monitoring aid built from magnitude, depth and earlier tsunamis nearby; it is not a tsunami prediction or warning, and official warnings come only from the warning centers. Its thresholds were chosen in Workshop~1, and \cref{sec:sensitivity} shows that the magnitude bands drive most of its behaviour, so a change to them would change which earthquakes deserve a closer look.
 
@@ -351,11 +751,11 @@ analysis:
 
 \begin{itemize}
     \item \textbf{Marine Regions -- Global Oceans and Seas,
-    version 1:} provides maritime boundaries used to define
-    the Pacific monitoring area and its additional 100 km
-    influence distance. The dataset is attributed to the
-    Flanders Marine Institute under the CC BY 4.0
-    license~\cite{goas}.
+    version 1:} provides the maritime boundaries used in Workshop~1
+    to define the Pacific monitoring area with an additional 100~km
+    influence distance, and to check that the USGS query rectangle
+    covers it. The dataset is attributed to the Flanders Marine
+    Institute under the CC BY 4.0 license~\cite{goas}.
 
     \item \textbf{Natural Earth 1:10m coastline:} provides
     coastline geometries used to estimate the distance
@@ -1996,6 +2396,7 @@ These thresholds are operational monitoring targets,
 not scientific hazard-warning thresholds.
 
 \section{Event Identification}                 % CP 8
+\label{sec:event_identification}
 The five sources describe related events with separate records, so the database does not merge them by name. Version~2 of the matching rule (\path{src/matching.py}, thresholds in the \path{event_matching} block of \path{config/sources.yaml}) creates reviewable relations between records. Its main relation, \path{caused_by}, links a NOAA HazEL tsunami to the USGS earthquake that caused it. A tsunami takes part when its NOAA cause code involves an earthquake (codes 1 to 5, which include questionable and mixed causes) and its event validity, when recorded, is above zero. An earthquake becomes a \emph{candidate} only if it satisfies the time, distance and magnitude conditions together.
 
 \paragraph{Time window.} When NOAA gives the origin time to the second, the earthquake must have occurred within 900~s (15~minutes) before or after it. When NOAA gives only the minute, the hour or the day, the window is that whole interval, with an exclusive upper bound, and no timestamp is invented for the stored record. NOAA clock values are read as UTC, an assumption made in Workshop~1.
@@ -2052,6 +2453,20 @@ $[0,360]$ longitude convention.
 
 The same query area is applied to recent earthquakes
 from the worldwide USGS feed.
+
+In Workshop~1, the Pacific scope was defined with the Marine Regions
+polygons of the North Pacific, the South Pacific and the South China
+and Eastern Archipelagic Seas, plus a 100~km influence
+distance~\cite{goas}. That analysis showed that the USGS query
+rectangle covers the same area: in the 2010--2011 sample, 319 of 343
+historical earthquakes (93\%) fell inside the polygon-based scope.
+The operational pipeline therefore filters with the NOAA region codes
+80--89 and the USGS query rectangle. This choice needs no download of
+the boundary files, which Marine Regions asks not to redistribute,
+avoids the memory cost of the 100~km test on the project laptops, and
+lets a fresh clone run without extra steps. The rectangle is slightly
+broader than the polygon-based scope, so a few events near its edges,
+such as earthquakes in the Caribbean, are also included.
 
 Historical observations are aggregated into geographic
 cells of $10^\circ \times 10^\circ$. For each cell,
@@ -2260,9 +2675,53 @@ Two coastlines were considered. The Marine Regions polygons of Workshop~1~\cite{
 \subsection*{Sensitivity of the Relevance Level}
 The relevance level depends on three choices from Workshop~1: the magnitude bands (6, 7 and 8 give one, two and three points), the shallow-depth limit (70~km) and the radius used to look for earlier tsunamis (300~km). The script \path{src/sensitivity.py} scores the same catalog again with one parameter changed at a time: the three bands moved by $\pm0.5$, the depth limit set to 50 and 100~km, and the radius to 200 and 500~km. The catalog is the one used for validation (USGS FDSN, 2010--2025, $M\ge6$), and the earthquake population is the same in every variant. For each variant it reports the two Workshop~1 measures: the share of tsunami-linked earthquakes rated MODERATE or higher, and the share of earthquakes without a linked tsunami rated HIGH or higher. The script reuses the Gold function that computes the level, so the analysis and the dashboard cannot drift apart. It runs in the Airflow image with the database up, and writes a CSV next to the Gold publications.
 \section{Dashboard}                            % CP 10
-% TODO: design decisions from Workshop 4.
+\label{sec:dashboard_design}
 
 The course asks for one monitoring dashboard at \texttt{localhost:8050}, while Workshop~4 delivered two applications (governance on 8050, storytelling on 8051). The final system serves both as tabs of a single Plotly Dash application~\cite{dash} (\path{dashboard/app.py}). The first tab, \emph{What is happening in the Pacific?}, is the storytelling view for the monitoring analyst; the second, \emph{Data governance}, is the data-health view for the data team. A shared frame (\path{dashboard/shell.py}) draws the header with the time of the Gold publication on screen, holds a single \emph{Refresh data} button and keeps one copy of the newest complete Gold pair in memory for both tabs. When Refresh finds a newer pair, it updates a store that both views listen to, and each view redraws everything; changing the time window or the source filter redraws only the charts that depend on it. Both views still read only the Gold Parquet files, and each can still run on its own. The recent-earthquake map and table add the distance to the coast.
+
+\subsection*{Design Decisions}
+
+The design decisions of Workshop~4 were kept in the unified
+application.
+
+\paragraph{Narrative order.} The storytelling tab is read from top to
+bottom in four steps, each answering one question of the analyst:
+what is happening now (summary card, time filter, level cards, map and
+daily counts), what the official centers said (bulletins table), how
+unusual the last month is (comparison with the 2010--2025 rate), and
+the historical context of the basin. The summary card gives the
+conclusion before the evidence and always ends by stating that the
+relevance level is not a tsunami prediction. The governance tab goes
+from summary to diagnosis: headline cards, field and volume charts,
+distributions and outliers, diagnostic tables and a source matrix.
+
+\paragraph{Chart types.} Each chart follows the reader's task. Cards
+show single values; sorted horizontal bars keep long field and region
+labels readable; a Pacific-centred map keeps the basin continuous
+across the antimeridian; a paired dot plot shows the gap between
+observed and expected counts by region; box plots keep the extreme
+observations of skewed fields visible; and a categorical matrix lets
+the reader find warnings by source and quality dimension.
+
+\paragraph{Colour.} Colours follow the Okabe--Ito palette for colour
+vision deficiency~\cite{okabeito,wong2011}. Each source keeps one
+colour in every chart, with two extensions for NTWC and PTWC so that
+no source shares a colour with a relevance level. The levels use sky
+blue for LOW, orange for MODERATE, vermillion for HIGH and black for
+OFFICIAL ALERT, and every status is also written as text, so colour is
+never the only cue.
+
+\paragraph{Labels and time.} Titles are plain questions, axes show
+units, and every chart names its source. The 24-hour and 7-day windows
+end at the publication time shown in the header, not at the viewer's
+clock, so an old update cannot be mistaken for a quiet day.
+
+\paragraph{Reading limits on screen.} The dashboard states its own
+limits next to the data: earthquakes below magnitude 6 appear as
+\emph{Not rated}, which does not mean safe; ``None linked'' does not
+mean that no warning exists, and the table points to tsunami.gov; and
+the historical comparison is descriptive and not a forecast.
+
 
 \chapter{Implementation and Results}% CP 11
 \section{System in Operation}
@@ -2335,6 +2794,27 @@ These counts represent source observations rather than
 distinct physical events. Multiple warning-center messages
 may refer to the same earthquake or tsunami.
 
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/new_observations_by_day.pdf}
+    \caption[New observations per capture day after the historical load]{New observations per capture day (UTC) after the historical
+    load, by source, from the final Gold publication
+    (\path{final/scripts/plot_new_observations.py}).}
+    \label{fig:new_observations}
+\end{figure}
+
+\Cref{fig:new_observations} shows when the new observations arrived,
+dating each one by the day of its first Silver capture. The
+incremental runs found new records on every day of operation: between
+17 and 28 on ordinary days, and 78 on 30 November, the day of the
+M~7.4 earthquake near Attu Station, Alaska, and its aftershocks. That
+day brought 55 USGS Real-time earthquakes, 10 NTWC and 3 PTWC
+bulletins, and 10 catalog earthquakes from the daily reconciliation.
+The figure counts 162 observations, three fewer than the 165 database
+insertions of \cref{tab:operational_observations}, because three USGS
+FDSN records appear in a Silver capture from the days of the
+historical load but were inserted into the database by a later run.
+
 \subsection{Workflow Execution Results}
 
 Apache Airflow manages historical extraction, scheduled
@@ -2387,7 +2867,19 @@ to computer shutdowns and subsequent restarts. Therefore,
 recorded successful executions should not be interpreted
 as evidence of uninterrupted system availability.
 
-% TODO: Include final Airflow screenshot and its description.
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/airflow_dags.png}
+    \caption{Airflow DAG list after the evaluation cutoff. All five
+    DAGs were paused and the scheduler was stopped, which explains the
+    scheduler warning at the top; no DAG run failed.}
+    \label{fig:airflow_dags}
+\end{figure}
+
+\Cref{fig:airflow_dags} shows the five workflows with their schedules
+and recent runs. The two ten-minute DAGs, \path{incremental_ingestion}
+and \path{silver_processing}, account for most executions, and the
+failed-run filter shows none.
 
 \subsection{Ingestion Audit and Persistence}
 
@@ -2527,11 +3019,15 @@ earthquakes carry a distance to the coast, from 0.4 to
 1,976~km with a median of 58.4~km. The publication is committed
 under \path{datalake_gold/samples/}, so a fresh clone opens the
 dashboard on the same data.
-% TODO: Reference the final dashboard screenshots.
-% TODO: Reference operational evidence files.
+
+The dashboard views of this publication are shown in
+\cref{sec:dashboard_results}. The evidence files of the evaluation are
+kept in \path{final/evidence/}: the automated test outputs, the
+failure-recovery experiments, the matching review samples and the
+sensitivity table.
 
 \section{Automated Tests}
-% TODO: results of the database tests and the full image run before the final tag.
+\label{sec:automated_tests}
 
 The tests check behaviour on small, hand-made inputs whose answer is known in advance: recorded source responses for the downloaders, a few rows written for each Spark rule, and empty or older Gold publications for the dashboard. They are written with \texttt{unittest} and collected by \texttt{pytest}~\cite{pytest}, which runs all of them with one command (\texttt{python -m pytest}). Tests that need Java and PySpark run in the Airflow image, and the ones that need PostgreSQL run against a disposable database given by \texttt{TSUNAMI\_TEST\_DSN}; elsewhere they are skipped with the reason, never failed. \Cref{tab:tests} lists the 78 tests by area.
 
@@ -2554,7 +3050,17 @@ Total & & 78 & \\
 \end{tabularx}
 \end{table}
 
-On 30 November 2026, \texttt{python -m pytest} in the project environment passed all 37 tests that do not need Spark or PostgreSQL and skipped the other 41 with their reason. In the Airflow image, the Spark tests of the Gold layer and the distance to the coast passed as well.
+On 2 December 2026 the full suite was run in both environments. In
+the project environment (Python 3.14), with \texttt{TSUNAMI\_TEST\_DSN}
+pointing to a disposable PostGIS container, 57 tests passed and the 21
+tests that need Java and PySpark were skipped. In the Airflow image
+(Python 3.12), all 78 tests ran: 40 passed and the 38 that need
+PostgreSQL or Dash, which the image does not provide, were skipped.
+The tests skipped in one environment are exactly those that passed in
+the other, so every test passed and none failed. The outputs are
+\path{final/evidence/pytest_venv_full.txt} and
+\path{final/evidence/unittest_airflow_image.txt}.
+
 \section{Data Quality Results}
 \label{sec:data_quality_results}
 
@@ -2783,6 +3289,7 @@ bulletins and none of the 5 PTWC bulletins accepted, against an
 review.
 
 \section{Event Matching Evaluation}
+\label{sec:matching_evaluation}
 The evaluation covers the \path{caused_by} relations of the 2010--2025 history: 163 accepted relations and 14 pending relations (on 12 tsunamis, because two of them have two candidates). We reviewed a random sample of 30 accepted relations, all 14 pending relations and the nine unlinked tsunamis with an earthquake cause (code~1) listed for review. For each relation we compared the date and time, location and magnitude of the NOAA record with those of the USGS record. The 44 relations were reviewed by hand on the event pages and cross-checked against the HazEL and USGS catalog downloads of 17 November 2026 kept in Bronze, which supplied the NOAA magnitude; both reviews gave the same verdicts. A relation is \emph{correct} when the tsunami record belongs to that earthquake, \emph{incorrect} when it belongs to another one, and \emph{doubtful} when the records cannot decide. The files are \path{final/evidence/matching_sample.csv} and \path{final/evidence/matching_unlinked_tsunamis.csv}.
 
 \begin{table}[H]
@@ -2810,8 +3317,27 @@ The precision of the accepted relations in the sample is $30/30 = 100\%$; the 95
 
 The results show a conservative rule: no wrong link was found among the accepted relations, at the price of holding back correct ones. The two incorrect relations are the second candidate of an earthquake pair a few minutes apart or less (Kermadec Islands, 23 June 2014, and off Sanriku, 9 March 2011), which is the case that the single-candidate condition is meant to protect; in both pairs the correct earthquake differs from the NOAA time by less than 1~s and the other one by more than 100~s. Ten other pending relations were held because of the NOAA cause or validity. Their earthquake is the right one, but for validity~2 the doubt concerns the tsunami itself, so manual review remains reasonable. Preferring a candidate that is far closer in time, or accepting mixed causes, could be tested in a later rule version; 14 cases are too few to justify the change now. These figures also have a limit: NOAA often carries the same origin as USGS (20 of the 30 accepted pairs are less than 0.1~km apart), and the review uses the same fields as the rule. It confirms that each link joins records of the same earthquake, not the physical cause of the wave, and the catalog threshold leaves tsunamis from earthquakes below magnitude 6 outside the historical linkage.
 \section{Hazard Indicator Validation and Sensitivity}
-% TODO: validation against NOAA tsunamis (Workshop 1 method, final numbers).
 \label{sec:sensitivity}
+
+The relevance level was validated with the method proposed in
+Workshop~1. Every USGS catalog earthquake of magnitude 6 or more in
+2010--2025 (1,929 earthquakes) was scored, and the 163 earthquakes with
+an accepted \path{caused_by} link to a NOAA tsunami were used as the
+reference set. Each earthquake's own tsunami is excluded from its
+history point, so the level cannot use the event it is evaluated
+against. The thresholds were fixed in Workshop~1 and were not tuned on
+these results.
+
+Of the 163 tsunami-linked earthquakes, 146 (89.57\%) were rated
+MODERATE or higher, and the other 17 were rated LOW. Of the 1,766
+earthquakes without an accepted link, 25 (1.42\%) were rated HIGH.
+HIGH is therefore selective, while MODERATE or higher is broad: it
+covers 877 of the 1,929 earthquakes (45.5\%), so a MODERATE rating
+alone asks for attention but does not single out an earthquake. Two
+cautions apply. The reference set contains only accepted links, so
+the 14 pending relations and tsunamis from earthquakes below magnitude
+6 are not part of it; and an earthquake without a link is not proof
+that no tsunami occurred.
 
 \Cref{tab:sensitivity,fig:sensitivity} show the sensitivity analysis over 1,929 catalog earthquakes of magnitude 6 or more, 163 of them linked to a NOAA tsunami. The baseline reproduces the validation reported in earlier workshops: 89.6\% of the tsunami-linked earthquakes are rated MODERATE or higher, and 1.4\% of the others are rated HIGH.
 
@@ -2982,15 +3508,276 @@ under
 {failure recovery evidence}.
 
 \section{Dashboard}
-% TODO: screenshots of both tabs and the usability review.
+\label{sec:dashboard_results}
+
+\Cref{fig:dashboard_storytelling} shows the storytelling tab with the
+final Gold publication, and
+\cref{fig:dashboard_governance_1,fig:dashboard_governance_2,fig:dashboard_governance_3}
+show the data governance tab. The header of both tabs identifies the
+publication on screen (Gold 2026-12-02 14:56 UTC).
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{figures/dashboard_storytelling.png}
+    \caption{Storytelling tab, \emph{What is happening in the Pacific?}:
+    summary card, relevance-level cards, map and daily counts of recent
+    earthquakes, official bulletins, and historical comparisons.}
+    \label{fig:dashboard_storytelling}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/dashboard_governance_1.png}
+    \caption{Data governance tab, upper part: headline quality
+    indicators, missing values by field and source, and processed rows
+    over time.}
+    \label{fig:dashboard_governance_1}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/dashboard_governance_2.png}
+    \caption{Data governance tab, middle part: distributions and IQR
+    outlier rates by field and source.}
+    \label{fig:dashboard_governance_2}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{figures/dashboard_governance_3.png}
+    \caption{Data governance tab, lower part: data-quality summary,
+    pipeline health with watermarks and Airflow run compliance, and the
+    source quality matrix.}
+    \label{fig:dashboard_governance_3}
+\end{figure}
+
+\FloatBarrier
+
+With the final publication, the storytelling tab reports 125
+earthquakes of magnitude 4.5 or more in the Pacific area during the
+last seven days. Three of them were rated MODERATE or higher, all
+three near Attu Station, Alaska, on 30 November, with the M~7.4
+earthquake rated HIGH; three have a linked official bulletin. The
+historical comparison counts 14 earthquakes of magnitude 6 or more in
+the last 30 days against about 9.9 expected from the 2010--2025 rate,
+and the cell around the Aleutians stands out with three earthquakes
+where fewer than one is typical.
+
+\subsection*{Usability Review}
+
+The team reviewed the dashboard from the perspective of the
+monitoring analyst defined in \cref{sec:functional_user}, checking
+each user story of \cref{tab:user_stories} against the final
+publication. The review was carried out by the team, not by external
+users. \Cref{tab:usability_review} summarises the result.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Usability review against the user stories.}
+    \label{tab:usability_review}
+    \begin{tabularx}{\textwidth}{@{}lL{3.6cm}L{1.6cm}Y@{}}
+        \toprule
+        \textbf{Story} & \textbf{Where it is answered} &
+        \textbf{Result} & \textbf{Observation} \\
+        \midrule
+        US1 & Storytelling map, 24-hour and 7-day selector, daily bars &
+        Met & Recent earthquakes are located and coloured by level. \\
+        \midrule
+        US2 & Official bulletins table & Partly met &
+        Only bulletins with an accepted link appear next to their
+        earthquake (3 of 18 NTWC bulletins); the note under the table
+        sends the analyst to tsunami.gov. \\
+        \midrule
+        US3 & Busier-than-usual panel, regional baseline, magnitude
+        histograms, tsunamis per year & Met &
+        The Aleutian cell is visibly above its historical rate. \\
+        \midrule
+        US4 & Level cards, map colours, bulletins table & Met &
+        The table shows the inputs of the level: magnitude, depth and
+        past tsunamis within 300~km, plus the distance to the coast. \\
+        \midrule
+        US5 & Governance tab, pipeline health panel & Met &
+        Last successful load and watermark age per source; the
+        storytelling tab shows only the publication time, so the
+        analyst must switch tabs. \\
+        \midrule
+        US6 & Governance tab, quality summary and source matrix & Met &
+        Warnings and review states are colour-coded by source. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The review identified two improvements. First, the low automatic
+coverage of bulletin links limits US2: an important earthquake such
+as the M~7.4 Attu event appears with ``None linked'', so the analyst
+depends on the note that directs to the official site. Second, the
+freshness of the sources (US5) is only visible in the governance tab;
+showing the oldest watermark age in the shared header would answer it
+from both tabs.
 
 \chapter{Discussion}
-% TODO: how the results meet each objective; technical challenges; scalability; improvements.
+\label{ch:discussion}
+
+\section{Achievement of the Objectives}
+
+\Cref{tab:objectives_review} checks each specific objective of
+\cref{ch:objectives} against the evidence reported in this document.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Achievement of the specific objectives.}
+    \label{tab:objectives_review}
+    \begin{tabularx}{\textwidth}{@{}lL{1.6cm}Y@{}}
+        \toprule
+        \textbf{Objective} & \textbf{Result} & \textbf{Evidence} \\
+        \midrule
+        SO1 Historical ingestion & Met &
+        221 NOAA tsunamis (JSON) and 1,929 USGS earthquakes (CSV) of
+        2010--2025 loaded; no repeated (\path{source},
+        \path{external_id}) keys; idempotent replay covered by tests. \\
+        \midrule
+        SO2 Incremental ingestion & Met &
+        320 incremental loads without failure: 165 new observations,
+        85 revisions and 137,304 unchanged records; watermarks advance
+        only with the commit (FR-01 to FR-03 passed). Run compliance
+        was 40.8\% because of computer shutdowns. \\
+        \midrule
+        SO3 Model and data quality & Met &
+        14-table canonical model; 100\% schema compliance, 1.33\% null
+        rate and one quarantined record; open warnings are reported,
+        not hidden. \\
+        \midrule
+        SO4 Event identification & Partly met &
+        163 accepted tsunami--earthquake links, 30 of 30 correct in the
+        reviewed sample (Wilson lower bound 88.6\%); only 3 of 23
+        bulletins were linked automatically. \\
+        \midrule
+        SO5 Analytics and indicator & Met &
+        Temporal, geographic and historical-versus-current analysis;
+        89.57\% recall and 1.42\% HIGH rate on unlinked earthquakes;
+        sensitivity analysis of the three parameters. \\
+        \midrule
+        SO6 Dashboard & Met &
+        Single application at \texttt{localhost:8050}; five of six user
+        stories met and US2 partly met in the usability review. \\
+        \midrule
+        SO7 Engineering practice & Met &
+        Configuration in \path{config/sources.yaml}, JSON logs, 78
+        automated tests passing, Docker Compose deployment and
+        committed Gold samples. Reproduction from a fresh clone
+        following only the README remains to be checked before the
+        \texttt{v1.0-final} tag. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Technical Challenges}
+
+\paragraph{Heterogeneous sources.} The five sources differ in format,
+time zone, identifier, magnitude type and longitude convention, and
+NOAA dates many events only to the hour or the day. Keeping the
+original precision instead of inventing timestamps made the matching
+windows wider, but avoided false evidence.
+
+\paragraph{Repeated captures.} Polling a rolling 30-day feed every ten
+minutes produced 137,957 captures of 613 earthquakes. Change detection
+kept these repetitions out of PostgreSQL, but they dominate the Silver
+volume and explain the 98\% repeated-row rate.
+
+\paragraph{Linking official bulletins.} The CAP messages report a
+preliminary origin, magnitude and magnitude type that often differ
+from the later USGS values. The strict acceptance rule avoided wrong
+links but left most bulletins pending, which is the main gap of US2.
+
+\paragraph{Limited hardware.} One 7~GB laptop had to run Airflow, two
+PostgreSQL servers, Spark and the dashboard. This led to a small Spark
+configuration, a separate Compose profile for the dashboard and the
+query rectangle instead of the polygon-based scope.
+
+\section{Scalability}
+
+The current volume is small: 2,803 observations, about 140,000 Silver
+rows in 319 files, and a Gold run that finished in under a minute in
+local mode. Most growth comes from repeated captures rather than new
+observations, because a new Bronze capture is published only when a
+feed changes. A longer operation would mainly increase the number of
+Silver snapshots, which could be compacted periodically. Larger scopes
+or more sources could move PySpark to a cluster, Airflow to a
+distributed executor and Silver to partitioned tables, without changing
+the layered design, since each layer communicates through files and the
+database.
+
+\section{Improvements}
+
+\begin{itemize}
+    \item Improve bulletin matching by comparing CAP origins with a
+    tolerance for preliminary magnitudes and by offering pending links
+    for review in the dashboard.
+    \item Show the oldest watermark age in the shared header, so that
+    data freshness is visible from both tabs.
+    \item Decluster aftershocks before the Poisson comparison, following
+    Gardner and Knopoff~\cite{gardner1974}.
+    \item Compact old Silver snapshots and define a retention policy for
+    Bronze captures.
+    \item Run the pipeline on a host that stays on, so that bulletins are
+    not lost during shutdowns.
+\end{itemize}
+
 \section{Lessons Learned}                      % CP 12
-% TODO: what we would keep and change, across the four workshops.
+
+\paragraph{What we would keep.} Querying every source for real before
+designing anything revealed problems the documentation does not
+mention, such as the units of HazEL fields and a one-day error in a CAP
+origin time. Keeping raw data immutable, with manifests and arrival
+markers around it, allowed every result to be reprocessed. Proving
+idempotency by running the same load more than once, and tracing every
+number in a report to a saved file or a committed Gold publication,
+made the results verifiable on any computer. A conservative matching
+rule that leaves doubtful cases for review proved safer than one that
+links more records with errors.
+
+\paragraph{What we would change.} The continuous operation started
+late and was interrupted by shutdowns; starting it in Workshop~3 on a
+machine that stays on would have produced a longer and more complete
+record. Most of the effort went into the environment rather than the
+code (Docker, Airflow permissions and connections, memory), so a
+minimal stack should be tested on every team laptop from the first
+week. Working on several copies of the repository at once caused
+confusion about which folder held the data and which held the code; one
+working copy per person and short-lived branches would avoid it. Small,
+frequent commits with clear messages made collaboration much easier
+than large uploads.
 
 \chapter{Conclusion}
-% TODO: main findings and future work (CP 12).
+\label{ch:conclusion}
+
+The Tsunami Monitoring System integrates five official sources into
+one canonical model and keeps it updated through incremental,
+idempotent ingestion. During the operational evaluation, every source
+load finished without failure, the database grew from 2,638 to 2,803
+observations without repeated keys, and a watermark never advanced
+without its data. The final Gold publication meets the schema-compliance
+target and keeps the null rate low, and the governance view reports
+the remaining warnings openly.
+
+The matching rule links historical tsunamis to their earthquakes with
+high precision in the reviewed sample, but links few official
+bulletins automatically. The Tsunami Relevance Level directs attention
+to most tsunami-linked earthquakes while rating few others HIGH, and its
+behaviour depends mainly on the magnitude bands. The dashboard answers
+the analyst's questions in order, from what happened recently to how
+unusual it is, and states its own limits. The indicator remains a
+monitoring aid: official tsunami warnings come only from the warning
+centers.
+
+\paragraph{Future work.} Improve the linking of CAP bulletins and
+review pending links from the dashboard; decluster the historical
+comparison; extend the operation to months on a dedicated host; add
+Colombian sources once their programmatic access is demonstrated; and
+evaluate the dashboard with analysts from a coastal
+emergency-management office.
 
 % ---------------------------------------------------------------------
 % References
@@ -3090,6 +3877,80 @@ Apache Software Foundation.
 Apache Software Foundation.
 \emph{PySpark Documentation}.
 \url{https://spark.apache.org/docs/latest/api/python/}.
+
+\bibitem{okabeito}
+Okabe, M. and Ito, K.
+\emph{Color Universal Design (CUD): How to make figures and
+presentations that are friendly to colorblind people}.
+\url{https://jfly.uni-koeln.de/color/}.
+Accessed 27 November 2026.
+
+\bibitem{wong2011}
+Wong, B. (2011).
+Points of view: Color blindness.
+\emph{Nature Methods}, 8, 441.
+\url{https://doi.org/10.1038/nmeth.1618}.
+
+\bibitem{oasiscap}
+OASIS.
+\emph{Common Alerting Protocol Version 1.2}.
+OASIS Standard, 1 July 2010.
+\url{http://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2-os.html}.
+
+\bibitem{bernardtitov2015}
+Bernard, E. and Titov, V. (2015).
+Evolution of tsunami warning systems and products.
+\emph{Philosophical Transactions of the Royal Society A}, 373(2053),
+20140371.
+\url{https://doi.org/10.1098/rsta.2014.0371}.
+
+\bibitem{gdacs}
+United Nations and European Commission.
+\emph{Global Disaster Alert and Coordination System (GDACS)}.
+\url{https://www.gdacs.org/}.
+Accessed 2 December 2026.
+
+\bibitem{medallion}
+Databricks.
+\emph{What is the medallion lakehouse architecture?}
+\url{https://docs.databricks.com/aws/en/lakehouse/medallion}.
+Accessed 2 December 2026.
+
+\bibitem{akidau2015}
+Akidau, T., et al. (2015).
+The Dataflow Model: A practical approach to balancing correctness,
+latency, and cost in massive-scale, unbounded, out-of-order data
+processing.
+\emph{Proceedings of the VLDB Endowment}, 8(12), 1792--1803.
+
+\bibitem{kleppmann2017}
+Kleppmann, M. (2017).
+\emph{Designing Data-Intensive Applications}.
+O'Reilly Media.
+
+\bibitem{fellegi1969}
+Fellegi, I. P. and Sunter, A. B. (1969).
+A theory for record linkage.
+\emph{Journal of the American Statistical Association}, 64(328),
+1183--1210.
+
+\bibitem{christen2012}
+Christen, P. (2012).
+\emph{Data Matching: Concepts and Techniques for Record Linkage, Entity
+Resolution, and Duplicate Detection}.
+Springer.
+
+\bibitem{gardner1974}
+Gardner, J. K. and Knopoff, L. (1974).
+Is the sequence of earthquakes in Southern California, with aftershocks
+removed, Poissonian?
+\emph{Bulletin of the Seismological Society of America}, 64(5),
+1363--1367.
+
+\bibitem{wang1996}
+Wang, R. Y. and Strong, D. M. (1996).
+Beyond accuracy: What data quality means to data consumers.
+\emph{Journal of Management Information Systems}, 12(4), 5--33.
 
 \end{thebibliography}
 

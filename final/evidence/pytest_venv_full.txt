@@ -1,0 +1,46 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.8, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/linmonp/tsunami-final
+configfile: pytest.ini
+testpaths: tests
+plugins: platformdirs-4.14.9, typeguard-4.6.1
+collected 78 items
+
+tests/test_final_coastline.py ..s                                        [  3%]
+tests/test_final_dashboard_app.py ...                                    [  7%]
+tests/test_final_logging.py ...                                          [ 11%]
+tests/test_final_sensitivity.py .                                        [ 12%]
+tests/test_workshop3_cli.py ......                                       [ 20%]
+tests/test_workshop3_gold.py ssssssss                                    [ 30%]
+tests/test_workshop3_gold_indicators.py sssss                            [ 37%]
+tests/test_workshop3_ingestion.py ...........                            [ 51%]
+tests/test_workshop3_matching.py ...........                             [ 65%]
+tests/test_workshop3_postgresql.py ....                                  [ 70%]
+tests/test_workshop3_silver_dag.py .                                     [ 71%]
+tests/test_workshop4_dashboard_common.py .........                       [ 83%]
+tests/test_workshop4_gold_dashboard.py sssssss                           [ 92%]
+tests/test_workshop4_storytelling_app.py ......                          [100%]
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_final_coastline.py:37: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:25: Run with Apache Airflow installed
+SKIPPED [1] tests/test_workshop3_gold.py:170: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:188: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:206: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:253: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:178: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:197: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold.py:272: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold_indicators.py:103: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold_indicators.py:130: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold_indicators.py:106: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold_indicators.py:112: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop3_gold_indicators.py:96: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:36: src.gold_dashboard imports PySpark: run in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:110: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:80: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:104: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:91: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:132: Run with PySpark and Java in the Airflow image
+SKIPPED [1] tests/test_workshop4_gold_dashboard.py:125: Run with PySpark and Java in the Airflow image
+======================== 57 passed, 21 skipped in 8.79s ========================
