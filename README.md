@@ -8,7 +8,7 @@ A tsunami is a series of ocean waves that can be caused by a large undersea eart
 
 This is a monitoring and correlation tool. It does not predict tsunamis or replace official warning systems.
 
-**Scope.** The monitoring area uses three Marine Regions Pacific maritime regions, including waters near Alaska and Hawaii, and a project-defined 100 km influence area. Workshop 1 profiles saved samples of NOAA HazEL tsunamis from 2010–2025 and USGS FDSN earthquakes of magnitude ≥ 6 from 2010–2011. The default historical ingestion covers the full 2010–2025 period for both catalogs under their configured filters.
+**Scope.** Workshop 1 defined the Pacific monitoring area with three Marine Regions maritime regions, including waters near Alaska and Hawaii, plus a project-defined 100 km influence area, and showed that the USGS query rectangle covers it. The pipeline therefore filters with the NOAA HazEL region codes and the USGS rectangle, so a fresh clone needs no boundary download. Workshop 1 profiles saved samples of NOAA HazEL tsunamis from 2010–2025 and USGS FDSN earthquakes of magnitude ≥ 6 from 2010–2011. The default historical ingestion covers the full 2010–2025 period for both catalogs under their configured filters.
 
 HazEL queries use region codes 80–89. FDSN queries use magnitude ≥ 6 and a rectangle spanning latitude −60° to 65° and longitude 100° to 300°. The USGS real-time download uses the worldwide magnitude ≥ 4.5 feed for the past 30 days. The profiling notebook uses the Marine Regions boundaries and the 100 km margin for geographic classification.
 
@@ -42,7 +42,7 @@ datalake_gold/   Gold layer: governance and storytelling summaries (Workshop 3)
 airflow/        Airflow image (Dockerfile, requirements) and DAGs (airflow/dags/)
 data/raw/      Workshop 1 raw landing zone (kept; replaced by datalake_bronze/)
 sql/           Schema definitions
-dashboard/     Plotly Dash dashboards: governance (:8050) and storytelling (:8051)
+dashboard/     Plotly Dash monitoring dashboard (:8050): storytelling and governance tabs
 tests/         Tests and recorded fixtures
 notebooks/     Source profiling and analysis
 docs/          Project documentation (diagrams, source-status log)
@@ -50,6 +50,7 @@ workshop_1/    Workshop 1 deliverables (report, mapping, samples, download scrip
 workshop_2/    Workshop 2 deliverables (report and plan)
 workshop_3/    Workshop 3 deliverables (report and plan)
 workshop_4/    Workshop 4 deliverables (dashboards report and screenshots)
+final/         Final project deliverables (report, IEEE paper, evidence, scripts)
 compose.yaml   Docker Compose stack (PostGIS and Airflow)
 ```
 
@@ -115,29 +116,29 @@ docker compose down           # stop; data stay in the Docker volumes and the da
 
 Generated datalake files are git-ignored; selected samples are kept in each layer's `samples/` folder.
 
-## Dashboards (Workshop 4)
+## Dashboard
 
-Two independent Plotly Dash applications read only the Gold Parquet files (the newest complete pair in `datalake_gold/` or its committed `samples/`):
+One Plotly Dash application at http://localhost:8050 reads only the Gold Parquet files (the newest complete pair in `datalake_gold/` or its committed `samples/`). It has two tabs that share the header and the **Refresh data** button:
 
-| Dashboard | For | Address |
+| Tab | For | Shows |
 |---|---|---|
-| Governance | The data team: quality KPIs, null and outlier rates, volume, pipeline health | http://localhost:8050 |
-| Storytelling | The Pacific monitoring analyst: recent earthquakes, relevance level, official bulletins, historical context | http://localhost:8051 |
+| What is happening in the Pacific? | The Pacific monitoring analyst | Recent earthquakes, relevance level, official bulletins, historical context |
+| Data governance | The data team | Quality KPIs, null and outlier rates, volume, pipeline health |
 
-With Docker (one command each; a plain `docker compose up` does not start them):
-
-```bash
-docker compose up -d governance-dashboard
-docker compose up -d storytelling-dashboard
-docker compose --profile dashboards stop    # stop both
-```
-
-Or from the project venv (`pip install -r requirements.txt`), each in its own terminal:
+With Docker (a plain `docker compose up` does not start it):
 
 ```bash
-python -m dashboard.governance_app
-python -m dashboard.storytelling_app
+docker compose up -d dashboard
+docker compose stop dashboard
 ```
+
+Or from the project venv (`pip install -r requirements.txt`):
+
+```bash
+python -m dashboard.app
+```
+
+Each tab can still run on its own (`python -m dashboard.storytelling_app` on :8051, `python -m dashboard.governance_app` on :8050), as delivered in Workshop 4.
 
 Run the `gold_processing` DAG (or wait for its daily run) and press **Refresh data** to show a newer Gold publication. The Tsunami Relevance Level is a monitoring aid, not a tsunami prediction; official warnings come only from the tsunami warning centers.
 
@@ -157,6 +158,8 @@ python3 workshop_1/download_marine_regions.py
 ```
 
 The script creates `config/geographic_reference/pacific_maritime_regions.geojson`, which is excluded by `.gitignore`, so the boundaries are not redistributed in this repository. Use `--force` to download them again. The data are *Global Oceans and Seas v1* (Flanders Marine Institute, 2021, CC BY 4.0); see `config/geographic_reference/LICENSE_GOAS_v1.txt`. Run the notebook from the `notebooks/` directory, where its relative paths resolve to the saved samples and geographic file. The geographic section needs several GB of memory, so close other heavy programs before running it.
+
+The Gold layer adds each recent earthquake's distance to the nearest coastline (`distance_to_coast_km`, shown in the dashboard map and table). It uses the Natural Earth 1:10m coastline (public domain), clipped to the Pacific query area and committed as `config/geographic_reference/pacific_coastline_ne10m.geojson`, so no download is needed.
 
 ## Workshop 1 deliverables
 
@@ -204,3 +207,13 @@ The output goes to `datalake_gold/` as a pair of Parquet directories (`governanc
 - [Dashboard implementation report (PDF)](workshop_4/report/Team8_Workshop4_Tsunami.pdf)
 - [Visual evidence](workshop_4/evidence/)
 - [Workshop 4 deliverables and run instructions](workshop_4/README.md)
+
+## Final project deliverables
+
+- Final report: [final/report/Team8_Final_Report_Tsunami.pdf](final/report/Team8_Final_Report_Tsunami.pdf)
+- IEEE paper: [final/paper/Team8_Final_Paper_Tsunami.pdf](final/paper/Team8_Final_Paper_Tsunami.pdf)
+- Evidence: [final/evidence/](final/evidence/)
+- Poster: [final/poster/Team8_Poster_Tsunami.pdf](final/poster/Team8_Poster_Tsunami.pdf) (figures in [final/poster/figures/](final/poster/figures/))
+- Presentation slides: [final/slides/Team8_Slides_Tsunami.pdf](final/slides/Team8_Slides_Tsunami.pdf)
+
+Run the tests from the project environment with `python -m pytest`. Set `TSUNAMI_TEST_DSN` to a disposable PostGIS database to include the database tests. The Spark tests run in the Airflow image (see [pytest.ini](pytest.ini)).

@@ -21,6 +21,8 @@ from datetime import timedelta
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 
+from src.coastline import with_distance_to_coast
+
 EARTH_RADIUS_KM = 6371.0
 LINEAGE = {"bronze_file", "locator", "bronze_manifest", "silver_processed_at", "content_hash", "_silver_file",
            "_snapshot_rows"}
@@ -207,6 +209,7 @@ def storytelling_indicators(current, relevance, links, rules, settings):
         if scored is not None:
             recent = recent.join(scored, ["source", "external_id"], "left")
         recent = recent.join(linked_bulletins(current, links), "external_id", "left")  # US2, any magnitude
+        recent = with_distance_to_coast(recent)  # final project: km to the nearest coastline
         parts.append(recent.withColumn("region_cell", region_cell(F.col("latitude"), F.col("longitude"), degrees))
                      .withColumn("metric", F.lit("recent_earthquakes")).withColumn("count", F.lit(1).cast("long")))
 

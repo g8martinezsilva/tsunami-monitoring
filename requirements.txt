@@ -22,7 +22,10 @@ ipywidgets>=8.1  # progress bars of the profiling reports (avoids the tqdm IProg
 seaborn>=0.13
 scipy>=1.13
 
-# Dashboards (Workshop 4: dashboard/governance_app.py on :8050, dashboard/storytelling_app.py on :8051)
+# Tests: python -m pytest (see pytest.ini)
+pytest>=8.3
+
+# Dashboard (dashboard/app.py on :8050: storytelling and data governance tabs)
 dash>=4.0,<5
 dash-bootstrap-components>=2.0,<3
 plotly>=6.0

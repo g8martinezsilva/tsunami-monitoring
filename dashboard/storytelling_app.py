@@ -1,4 +1,5 @@
-"""Storytelling dashboard for the Pacific monitoring analyst (Workshop 4), at localhost:8051.
+"""Storytelling view for the Pacific monitoring analyst: the first tab of the monitoring app
+(dashboard/app.py, port 8050). It can also run on its own with python -m dashboard.storytelling_app.
 
 It reads only the storytelling Gold dataset and follows the design in the Workshop 4 report: the page
 answers four questions in reading order (what is happening now, what the official centers said, how
@@ -14,11 +15,11 @@ from datetime import timedelta
 import dash_bootstrap_components as dbc
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, State, dash_table, dcc, html, no_update
+from dash import Dash, Input, Output, callback, ctx, dash_table, dcc, html, no_update
 from dash.exceptions import PreventUpdate
 
 from dashboard import theme
-from dashboard.gold import GoldCache
+from dashboard import shell
 
 WINDOWS = {"24h": ("Last 24 hours", timedelta(hours=24)), "7d": ("Last 7 days", timedelta(days=7))}
 ALL_AREA = "All Pacific query area"
@@ -29,7 +30,7 @@ LEVEL_RANK = {"OFFICIAL ALERT": 0, "HIGH": 1, "MODERATE": 2, "LOW": 3, theme.NOT
 CENTER_NAMES = {"ntwc": "NTWC", "ptwc": "PTWC"}
 TSUNAMI_GOV = "https://www.tsunami.gov/"
 
-cache = GoldCache()
+cache = shell.cache
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +101,11 @@ def level_cards(pair, window):
     return cards
 
 
+def coast_text(distance):
+    """Hover text for the distance to the nearest coastline (empty for Gold pairs without it)."""
+    return "" if pd.isna(distance) else f"<br>{distance:,.0f} km from the nearest coast"
+
+
 def recent_map(pair, window):
     title = "Where did earthquakes happen recently?"
     rows = recent(pair, window)
@@ -111,7 +117,8 @@ def recent_map(pair, window):
         if group.empty:
             continue
         hover = [f"<b>{r.place}</b><br>{r.event_time:%Y-%m-%d %H:%M} UTC<br>Magnitude {r.magnitude:.1f} · "
-                 f"depth {r.depth_km:.0f} km<br>Level: {level.title()}" for r in group.itertuples()]
+                 f"depth {r.depth_km:.0f} km{coast_text(r.distance_to_coast_km)}<br>Level: {level.title()}"
+                 for r in group.itertuples()]
         figure.add_scattergeo(
             lon=group["longitude"], lat=group["latitude"], name=level.title(), text=hover, hoverinfo="text",
             marker={"size": 7 + 4 * (group["magnitude"] - 4.5).clip(lower=0) ** 1.5,
@@ -164,13 +171,15 @@ def bulletin_rows(pair, window):
         out.append({"Level": r.level.title(), "Time (UTC)": f"{r.event_time:%m-%d %H:%M}", "Place": r.place,
                     "Magnitude": round(float(r.magnitude), 1),
                     "Depth (km)": None if pd.isna(r.depth_km) else round(float(r.depth_km)),
+                    "Distance to coast (km)": None if pd.isna(r.distance_to_coast_km) else round(float(r.distance_to_coast_km)),
                     "Past tsunamis within 300 km": "—" if pd.isna(r.history_tsunamis) else int(r.history_tsunamis),
                     "Official bulletin": bulletin, "level_key": r.level})
     return out
 
 
 def bulletin_table(pair, window):
-    columns = ["Level", "Time (UTC)", "Place", "Magnitude", "Depth (km)", "Past tsunamis within 300 km",
+    columns = ["Level", "Time (UTC)", "Place", "Magnitude", "Depth (km)", "Distance to coast (km)",
+               "Past tsunamis within 300 km",
                "Official bulletin"]
     return dash_table.DataTable(
         id="bulletin-table", data=bulletin_rows(pair, window), columns=[{"name": c, "id": c} for c in columns],
@@ -204,7 +213,7 @@ def busier_than_usual(pair):
                        marker={"size": 13, "color": theme.BLUE},
                        customdata=top["p_value"], hovertemplate="%{y}<br>Past 30 days: %{x}<br>"
                        "Chance of at least this many at the usual rate: %{customdata:.1%}<extra></extra>")
-    theme.style(figure, title, x="Strong earthquakes (magnitude 6+) in 30 days (count)", height=300)
+    theme.style(figure, title, x="Earthquakes (M6+)", height=300)  # short: narrow card
     figure.update_yaxes(autorange="reversed", automargin=True)
     return figure.update_layout(margin={"l": 10, "r": 10, "t": 30, "b": 45},
                                 legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0}), subtitle
@@ -222,9 +231,10 @@ def common_regions(pair):
         customdata=rows[["max_magnitude", "max_water_height_m"]].fillna(0),
         hovertemplate="%{y}<br>%{x} earthquakes (magnitude 6+)<br>Largest magnitude %{customdata[0]:.1f}"
                       "<br>Highest tsunami %{customdata[1]:.1f} m<extra></extra>"))
-    theme.style(figure, title, x="Earthquakes, magnitude 6+ (count) · ts. = tsunamis", legend=False, height=300)
+    theme.style(figure, title, x="Earthquakes (M6+)", legend=False, height=300)
+    figure.update_xaxes(nticks=3, tickangle=0)
     figure.update_yaxes(autorange="reversed", automargin=True)
-    return figure.update_layout(margin={"l": 10, "r": 40, "t": 10, "b": 45})
+    return figure.update_layout(margin={"l": 10, "r": 75, "t": 10, "b": 45})
 
 
 def magnitudes(pair):
@@ -294,7 +304,8 @@ def lower_row(pair):
         dbc.Col(card(3, "Is the last month busier than usual?", graph(busy),
                      "USGS real-time feed and earthquake catalog. Not a forecast.", subtitle), lg=3, md=6, xs=12),
         dbc.Col(card(4, "Where are strong quakes most common?", graph(common_regions(pair)),
-                     "USGS catalog; NOAA/NCEI tsunami database", "2010–2025 · magnitude 6+ · top 6 regions"),
+                     "USGS catalog; NOAA/NCEI tsunami database",
+                     "2010–2025 · magnitude 6+ · top 6 regions · ts. = tsunamis"),
                 lg=3, md=6, xs=12),
         dbc.Col(card(4, "How strong are the earthquakes?", graph(magnitudes(pair)),
                      "USGS real-time feed and earthquake catalog"), lg=3, md=6, xs=12),
@@ -304,13 +315,13 @@ def lower_row(pair):
     ]
 
 
-def layout():
-    pair = cache.get()
+TITLE = "What is happening in the Pacific?"
+SUBTITLE = "Recent earthquakes, official tsunami bulletins and the historical record"
+
+
+def content(pair):
     window = "7d"
-    return html.Main(dbc.Container([
-        theme.header("What is happening in the Pacific?",
-                     "Recent earthquakes, official tsunami bulletins and the historical record", pair),
-        dcc.Store(id="gold-stamp", data=pair.stamp),
+    return html.Div([
         dbc.Card(dbc.CardBody(message_card(pair, window), id="message"), className="message-card mb-3"),
         dbc.Row([
             dbc.Col(dbc.Card(dbc.CardBody([
@@ -339,11 +350,14 @@ def layout():
                 "Earthquakes with a bulletin first, then by level and strength"), lg=6, xs=12),
         ], className="g-3 mb-3"),
         dbc.Row(lower_row(pair), id="lower-row", className="g-3 mb-4"),
-    ], fluid=True, className="story px-3 px-lg-4"), className="bg-light min-vh-100")
+    ], className="story mx-auto")
 
 
-app = Dash(__name__, external_stylesheets=[theme.STYLESHEET], title="What is happening in the Pacific?")
-app.index_string = app.index_string.replace("</head>", """<style>
+def layout():
+    return shell.page(TITLE, SUBTITLE, content(shell.cache.get()))
+
+
+CSS = """
     .story { max-width: 1900px; }
     .story .card { border-color: #dbe2e9; }
     .story .card-body { min-width: 0; }
@@ -353,28 +367,28 @@ app.index_string = app.index_string.replace("</head>", """<style>
     .level-count { font-size: 2rem; font-weight: 700; }
     .level-card { min-height: 72px; }
     .btn-check + .btn-outline-dark { margin-right: .3rem; }
-</style></head>""")
-app.layout = layout
+"""
 
 
-@app.callback(
+@callback(
     Output("message", "children"), Output("level-cards", "children"), Output("map", "children"),
     Output("bulletins", "children"), Output("daily", "children"), Output("lower-row", "children"),
-    Output("gold-label", "children"), Output("gold-stamp", "data"),
-    Input("window", "value"), Input("refresh", "n_clicks"), State("gold-stamp", "data"),
+    Input("window", "value"), Input("gold-stamp", "data"),
     prevent_initial_call=True,
 )
-def update(window, _clicks, shown_stamp):
-    pair = cache.get()
-    changed = pair.stamp != shown_stamp
+def update(window, _stamp):
+    """A new window redraws the recent panels; a newer Gold pair (after Refresh) redraws everything."""
     if window is None:
         raise PreventUpdate
+    pair = cache.get()
+    changed = ctx.triggered_id == "gold-stamp"
     return (message_card(pair, window), level_cards(pair, window), graph(recent_map(pair, window)),
             bulletin_table(pair, window),
-            graph(daily_activity(pair)) if changed else no_update, lower_row(pair) if changed else no_update,
-            pair.label if changed else no_update, pair.stamp)
+            graph(daily_activity(pair)) if changed else no_update, lower_row(pair) if changed else no_update)
 
 
 if __name__ == "__main__":
+    app = shell.with_css(Dash(__name__, external_stylesheets=[theme.STYLESHEET], title=TITLE), CSS)
+    app.layout = layout
     # 127.0.0.1 locally; the Docker image sets DASH_HOST=0.0.0.0 so the published port is reachable
     app.run(host=os.environ.get("DASH_HOST", "127.0.0.1"), port=8051, load_dotenv=False)

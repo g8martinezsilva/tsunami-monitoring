@@ -114,6 +114,14 @@ geographic_reference:
   license: CC BY 4.0; do not redistribute the files
   citation: "Flanders Marine Institute (2021). Global Oceans and Seas, version 1. https://doi.org/10.14284/542"
 
+# Coastline for distance_to_coast_km (src/coastline.py), committed in the repository
+coastline:
+  name: Natural Earth 1:10m coastline, clipped to the query area plus 15 degrees
+  url: https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_10m_coastline.geojson
+  file: config/geographic_reference/pacific_coastline_ne10m.geojson  # downloaded 2026-11-30
+  license: public domain
+  citation: "Natural Earth. Free vector and raster map data @ naturalearthdata.com"
+
 # Candidate windows and stricter automatic acceptance rules (src/matching.py).
 event_matching:
   rule_version: 2

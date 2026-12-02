@@ -296,6 +296,7 @@ def load_silver_run(connection, silver_manifest, mode="historical"):
                     (datetime.now(timezone.utc), counts["read"], counts["accepted"], counts["updated"],
                      counts["unchanged"], counts["rejected"], run_id))
                 cursor.execute(STATE_UPSERT, (source, watermark, run_id))
-        log.info("%s: run %s %s", source, run_id, counts)
+        log.info("%s: run %s %s", source, run_id, counts,
+                 extra={"event": "source_loaded", "source": source, "run_id": run_id, **counts})
         results[source] = {"run_id": run_id, **counts}
     return results

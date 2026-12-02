@@ -48,7 +48,9 @@ STORYTELLING_SCHEMA = (
     "bulletin_source STRING, bulletin_severity STRING, bulletin_sent_at TIMESTAMP, value DOUBLE, "
     "historical_tsunamis BIGINT, max_magnitude DOUBLE, max_water_height_m DOUBLE, "
     # Workshop 4 (src/gold_dashboard.py)
-    "historical_count BIGINT, expected_count DOUBLE, p_value DOUBLE, window_days INT"
+    "historical_count BIGINT, expected_count DOUBLE, p_value DOUBLE, window_days INT, "
+    # Final project (src/coastline.py)
+    "distance_to_coast_km DOUBLE"
 )
 
 

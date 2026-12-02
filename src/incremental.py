@@ -88,13 +88,16 @@ def fetch_feed_if_new(source, stamp, connection):
             candidates += change in {"new", "updated", "metadata"}
 
     if not candidates and not rejected:
-        log.info("%s: no unapplied observations in the feed", source)
+        log.info("%s: no unapplied observations in the feed", source,
+                 extra={"event": "feed_unchanged", "source": source, "records": records})
         return nothing_new(source)
 
     files = [save_raw(source, response.content, extension, stamp)]
     files += [save_raw(source, cap, "xml", stamp, suffix=f"_cap{number}")
               for number, cap in enumerate(caps, start=1)]
-    log.info("%s: %d candidate(s) and %d rejected of %d", source, candidates, len(rejected), records)
+    log.info("%s: %d candidate(s) and %d rejected of %d", source, candidates, len(rejected), records,
+             extra={"event": "feed_changed", "source": source, "records": records, "candidates": candidates,
+                    "rejected": len(rejected)})
     return {"source": source, "files": [str(path) for path in files], "records": records,
             "candidate_records": candidates}
 

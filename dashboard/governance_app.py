@@ -1,15 +1,18 @@
-"""Data Governance Dashboard for the published Gold indicators."""
+"""Data Governance view of the published Gold indicators.
+
+It is the "Data governance" tab of the monitoring app (dashboard/app.py, port 8050) and can also run
+on its own with python -m dashboard.governance_app.
+"""
 
 import os
 
 import dash_bootstrap_components as dbc
 import pandas as pd
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
-from dash.exceptions import PreventUpdate
+from dash import Dash, Input, Output, callback, ctx, dcc, html, no_update
 
 from dashboard import theme
-from dashboard.gold import GoldCache
+from dashboard import shell
 
 OBSERVATION_TOPICS = ("earthquakes", "tsunami_events", "tsunami_bulletins")
 SOURCE_NAMES = {
@@ -43,7 +46,7 @@ BOX_TOPICS_BY_SOURCE = {
     "ptwc": None,
 }
 
-cache = GoldCache(include_storytelling=False)
+cache = shell.cache
 
 
 def source_name(source):
@@ -494,12 +497,12 @@ def source_options(pair):
     ]]
 
 
-def layout():
-    pair = cache.get()
+TITLE = "Data Governance Dashboard"
+
+
+def content(pair):
     missing, trend, outliers = source_charts(pair, "")
-    return html.Main(dbc.Container([
-        html.Header(theme.header("Data Governance Dashboard", "", pair), className="governance-heading"),
-        dcc.Store(id="gold-stamp", data=pair.stamp),
+    return html.Div([
         dbc.Row(kpi_cards(pair), id="kpis", className="g-2 mb-3"),
         dbc.Row([
             dbc.Col(html.Label("Chart source", htmlFor="source-filter", className="fw-bold"), width="auto"),
@@ -555,15 +558,15 @@ def layout():
             "source-quality-matrix", source_quality_matrix(pair), "quality and pipeline indicators",
             "The matrix summarizes Gold indicators using categorical statuses for each source and dimension.",
         ), xs=12), className="mb-4"),
-    ], fluid=True, className="governance px-3 px-lg-4"), className="bg-light min-vh-100")
+    ], className="governance mx-auto")
 
 
-app = Dash(__name__, external_stylesheets=[theme.STYLESHEET], title="Data Governance Dashboard")
-app.index_string = app.index_string.replace("</head>", """<style>
+def layout():
+    return shell.page(TITLE, "", content(shell.cache.get()))
+
+
+CSS = """
     .governance { max-width: 1500px; }
-    .governance-heading h2 { font-size: clamp(1.25rem, 2.2vw, 1.6rem); }
-    .governance-heading > .row { padding-block: .65rem !important; margin-bottom: .7rem !important; }
-    .governance-heading #gold-label { font-size: .875rem; }
     .governance .card { border-color: #dbe2e9; }
     .governance .card-body { min-width: 0; padding: .85rem; }
     #kpis .card-body { padding: .55rem .8rem; }
@@ -591,33 +594,30 @@ app.index_string = app.index_string.replace("</head>", """<style>
         #outlier-rates .dash-graph { min-width: 20rem !important; }
         #outlier-rates .ytick text { font-size: 10px !important; }
     }
-</style></head>""")
-app.layout = layout
+"""
 
 
-@app.callback(
+@callback(
     Output("missing-values", "children"), Output("ingestion-trend", "children"), Output("outlier-rates", "children"),
-    Output("gold-label", "children"), Output("kpis", "children"), Output("source-filter", "options"),
-    Output("quality-summary", "children"), Output("pipeline-health", "children"), Output("gold-stamp", "data"),
+    Output("kpis", "children"), Output("source-filter", "options"),
+    Output("quality-summary", "children"), Output("pipeline-health", "children"),
     Output("unique-observations-by-source", "children"), Output("source-quality-matrix", "children"),
-    Input("refresh", "n_clicks"), Input("source-filter", "value"), State("gold-stamp", "data"),
+    Input("gold-stamp", "data"), Input("source-filter", "value"),
     prevent_initial_call=True,
 )
-def update_dashboard(_clicks, source, shown_stamp):
+def update_dashboard(_stamp, source):
+    """A new source redraws the charts; a newer Gold pair (after Refresh) redraws everything."""
     pair = cache.get()
-    changed = pair.stamp != shown_stamp
-    if ctx.triggered_id == "refresh" and not changed:
-        raise PreventUpdate
     options = source_options(pair)
     source = source if any(option["value"] == source for option in options) else ""
     charts = tuple(graph(figure) for figure in source_charts(pair, source))
-    if not changed:
-        return charts + (no_update,) * 8
-    return (*charts, pair.label, kpi_cards(pair), options, quality_summary(pair), pipeline_health(pair), pair.stamp,
+    if ctx.triggered_id != "gold-stamp":
+        return charts + (no_update,) * 6
+    return (*charts, kpi_cards(pair), options, quality_summary(pair), pipeline_health(pair),
             unique_observations_table(pair), graph(source_quality_matrix(pair)))
 
 
-@app.callback(
+@callback(
     Output("distribution-box-plot", "children"),
     Output("box-variable", "options"), Output("box-variable", "value"), Output("box-variable", "disabled"),
     Input("gold-stamp", "data"), Input("source-filter", "value"), Input("box-variable", "value"),
@@ -634,5 +634,7 @@ def update_distribution(_stamp, source, field, view):
 
 
 if __name__ == "__main__":
+    app = shell.with_css(Dash(__name__, external_stylesheets=[theme.STYLESHEET], title=TITLE), CSS)
+    app.layout = layout
     # 127.0.0.1 locally; the Docker image sets DASH_HOST=0.0.0.0 so the published port is reachable
     app.run(host=os.environ.get("DASH_HOST", "127.0.0.1"), port=8050, load_dotenv=False)

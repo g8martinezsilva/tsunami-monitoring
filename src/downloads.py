@@ -29,7 +29,8 @@ def get_with_retries(url, **params):
             if attempt == ATTEMPTS:
                 raise
             wait = 2 ** attempt
-            log.warning("attempt %d failed (%s); retrying in %d s", attempt, error, wait)
+            log.warning("attempt %d failed (%s); retrying in %d s", attempt, error, wait,
+                        extra={"event": "download_retry", "attempt": attempt, "wait_s": wait})
             time.sleep(wait)
 
 

@@ -1,4 +1,4 @@
-# Image of the two Plotly Dash dashboards (Workshop 4). The code and the Gold layer are mounted by
+# Image of the Plotly Dash monitoring dashboard (dashboard/app.py). The code and the Gold layer are mounted by
 # compose.yaml, so the image only holds the Python packages.
 FROM python:3.12-slim
 

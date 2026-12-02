@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.8, pytest-9.2.0, pluggy-1.7.0 -- /home/linmonp/tsunami-final/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/linmonp/tsunami-final
+configfile: pytest.ini
+collecting ... collected 1 item
+
+tests/test_workshop3_postgresql.py::PostgreSQLTests::test_failed_watermark_write_rolls_back_data_and_run PASSED [100%]
+
+============================== 1 passed in 1.06s ===============================

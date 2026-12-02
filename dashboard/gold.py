@@ -40,6 +40,7 @@ STORYTELLING_COLUMNS = [
     "relevance_level", "relevance_points", "history_tsunamis", "tsunami_linked", "bulletin_source",
     "bulletin_severity", "bulletin_sent_at", "value", "historical_tsunamis", "max_magnitude",
     "max_water_height_m", "historical_count", "expected_count", "p_value", "window_days",
+    "distance_to_coast_km",
 ]
 
 

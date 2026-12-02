@@ -1,0 +1,8 @@
+parameter,value,earthquakes,tsunami_linked,rated_moderate_or_higher,recall_pct,high_rate_not_linked_pct
+baseline,-,1929,163,877,89.57,1.42
+magnitude bands,-0.5,1929,163,1028,97.55,9.29
+magnitude bands,+0.5,1929,163,276,68.71,0.23
+shallow depth (km),50,1929,163,834,88.34,1.36
+shallow depth (km),100,1929,163,904,89.57,1.47
+history radius (km),200,1929,163,758,86.5,0.91
+history radius (km),500,1929,163,1007,93.25,1.64
