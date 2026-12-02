@@ -213,7 +213,7 @@ def busier_than_usual(pair):
                        marker={"size": 13, "color": theme.BLUE},
                        customdata=top["p_value"], hovertemplate="%{y}<br>Past 30 days: %{x}<br>"
                        "Chance of at least this many at the usual rate: %{customdata:.1%}<extra></extra>")
-    theme.style(figure, title, x="Strong earthquakes (magnitude 6+) in 30 days (count)", height=300)
+    theme.style(figure, title, x="Earthquakes (M6+)", height=300)  # short: narrow card
     figure.update_yaxes(autorange="reversed", automargin=True)
     return figure.update_layout(margin={"l": 10, "r": 10, "t": 30, "b": 45},
                                 legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 0}), subtitle
@@ -231,9 +231,10 @@ def common_regions(pair):
         customdata=rows[["max_magnitude", "max_water_height_m"]].fillna(0),
         hovertemplate="%{y}<br>%{x} earthquakes (magnitude 6+)<br>Largest magnitude %{customdata[0]:.1f}"
                       "<br>Highest tsunami %{customdata[1]:.1f} m<extra></extra>"))
-    theme.style(figure, title, x="Earthquakes, magnitude 6+ (count) · ts. = tsunamis", legend=False, height=300)
+    theme.style(figure, title, x="Earthquakes (M6+)", legend=False, height=300)
+    figure.update_xaxes(nticks=3, tickangle=0)
     figure.update_yaxes(autorange="reversed", automargin=True)
-    return figure.update_layout(margin={"l": 10, "r": 40, "t": 10, "b": 45})
+    return figure.update_layout(margin={"l": 10, "r": 75, "t": 10, "b": 45})
 
 
 def magnitudes(pair):
@@ -303,7 +304,8 @@ def lower_row(pair):
         dbc.Col(card(3, "Is the last month busier than usual?", graph(busy),
                      "USGS real-time feed and earthquake catalog. Not a forecast.", subtitle), lg=3, md=6, xs=12),
         dbc.Col(card(4, "Where are strong quakes most common?", graph(common_regions(pair)),
-                     "USGS catalog; NOAA/NCEI tsunami database", "2010–2025 · magnitude 6+ · top 6 regions"),
+                     "USGS catalog; NOAA/NCEI tsunami database",
+                     "2010–2025 · magnitude 6+ · top 6 regions · ts. = tsunamis"),
                 lg=3, md=6, xs=12),
         dbc.Col(card(4, "How strong are the earthquakes?", graph(magnitudes(pair)),
                      "USGS real-time feed and earthquake catalog"), lg=3, md=6, xs=12),
