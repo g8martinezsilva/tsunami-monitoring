@@ -55,6 +55,7 @@
 
 % Figures and tables
 \usepackage{graphicx}
+\usepackage{adjustbox}
 \usepackage{caption}
 \usepackage{multirow}
 \usepackage{rotating}
@@ -69,7 +70,7 @@
 \setlist[abbrv,1]{label=,labelwidth=1in,align=parleft,itemsep=0.1\baselineskip,leftmargin=!}
 
 % Links and references
-\usepackage[hidelinks]{hyperref}
+\usepackage[hidelinks,plainpages=false,pdfpagelabels]{hyperref}
 \usepackage[nameinlink]{cleveref}
 \definecolor{DarkBlue}{rgb}{0.00,0.00,0.50}
 \hypersetup{colorlinks=true,
@@ -107,6 +108,7 @@
     \captionsetup[figure]{margin=1.5cm,font=small,name={Figure},labelsep=colon}
     \captionsetup[table]{margin=1.5cm,font=small,name={Table},labelsep=colon}
 
+    \hypersetup{pageanchor=false}
     \frontmatter
 
     % -------------------------------------------------------------------
@@ -144,6 +146,7 @@
             \today
         \end{center}
     \end{titlepage}
+    \hypersetup{pageanchor=true}
 
     % -------------------------------------------------------------------
     % Declaration
@@ -171,9 +174,8 @@
     % -------------------------------------------------------------------
     % Contents, list of figures, list of tables, glossary
     % -------------------------------------------------------------------
-    \setcounter{tocdepth}{0}
-    \tableofcontents
     \setcounter{tocdepth}{1}
+    \tableofcontents
     \listoffigures
     \listoftables
 
@@ -236,14 +238,1092 @@ The distance to the coast is measured to the Natural Earth 1:10m coastline~\cite
 
 \chapter{Methodology}
 \section{Data Sources and Licenses}           % CP 3
-% TODO: one table: source, format, access, update frequency, license.
-\section{System Architecture}                  % CP 4
-% TODO: architecture diagram (Bronze -> Silver -> PostgreSQL -> Gold -> dashboard), Docker services, Airflow DAGs.
+\label{sec:data_sources}
 
-\subsection*{Structured Logging}
+The Tsunami Monitoring System integrates five data sources
+provided by official scientific and monitoring institutions.
+These sources were selected for their public accessibility,
+historical coverage, geographic relevance, and complementary
+information about earthquakes, tsunamis, and official bulletins.
+
+The system distinguishes between historical sources, which
+provide the baseline for analytical comparisons, and incremental
+sources, which support the monitoring of recent seismic activity
+and official tsunami information.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Data sources integrated into the monitoring system.}
+    \label{tab:data_sources}
+    \begin{tabularx}{\textwidth}{@{}L{2.5cm}L{1.7cm}YYY@{}}
+        \toprule
+        \textbf{Source} &
+        \textbf{Role} &
+        \textbf{Access and format} &
+        \textbf{Update behavior} &
+        \textbf{License and attribution} \\
+        \midrule
+
+        NOAA/NCEI HazEL~\cite{noaa_hazel} &
+        Historical &
+        REST API, JSON &
+        Updated as needed; manual historical load &
+        Public use; dataset citation required \\
+
+        \midrule
+
+        USGS FDSN~\cite{usgs_fdsn} &
+        Historical &
+        REST API, CSV &
+        Catalog revisions; daily reconciliation &
+        U.S. public domain; credit requested \\
+
+        \midrule
+
+        USGS Real-time~\cite{usgs_realtime} &
+        Incremental &
+        HTTP feed, GeoJSON &
+        Rolling 30-day feed; polled every 10 minutes &
+        U.S. public domain; credit requested \\
+
+        \midrule
+
+        NTWC~\cite{tsunami_centers} &
+        Incremental &
+        Atom and CAP (XML) &
+        Event-driven; polled every 10 minutes &
+        U.S. Government work, public domain \\
+
+        \midrule
+
+        PTWC~\cite{tsunami_centers} &
+        Incremental &
+        Atom and CAP (XML) &
+        Event-driven; polled every 10 minutes &
+        U.S. Government work, public domain \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection*{Historical Sources}
+
+The NOAA/NCEI Global Historical Tsunami Database (HazEL)
+provides documented tsunami events, including their location,
+cause, validity, maximum observed water height, and associated
+earthquake attributes when available. The project retrieves
+records from 2010 to 2025 using Pacific region codes 80--89.
+
+The USGS FDSN earthquake catalog provides historical seismic
+observations, including earthquake magnitude, depth, geographic
+coordinates, origin time, and revision metadata. The historical
+baseline covers the same period, considering earthquakes with
+magnitude $M \geq 6.0$ within the configured Pacific query area.
+
+Together, these catalogs provide the historical context required
+for event correlation, geographic analysis, and the validation
+of the Tsunami Relevance Level.
+
+\subsection*{Incremental Sources}
+
+The USGS Real-time GeoJSON feed provides worldwide earthquake
+observations with magnitude $M \geq 4.5$ from the preceding
+30 days. It supports the identification of recent earthquakes
+and revisions to previously reported events.
+
+The National Tsunami Warning Center (NTWC) and the Pacific
+Tsunami Warning Center (PTWC) publish official tsunami
+information through Atom feeds and Common Alerting Protocol
+(CAP) messages. These sources complement seismic observations
+with official assessments, including severity, urgency,
+certainty, and preliminary earthquake information.
+
+Unlike scheduled earthquake catalog queries, warning-center
+messages are published according to operational needs.
+Consequently, a polling execution may complete successfully
+without detecting new bulletins.
+
+\subsection*{Geographic Reference Data}
+
+Two complementary geographic datasets support the spatial
+analysis:
+
+\begin{itemize}
+    \item \textbf{Marine Regions -- Global Oceans and Seas,
+    version 1:} provides maritime boundaries used to define
+    the Pacific monitoring area and its additional 100 km
+    influence distance. The dataset is attributed to the
+    Flanders Marine Institute under the CC BY 4.0
+    license~\cite{goas}.
+
+    \item \textbf{Natural Earth 1:10m coastline:} provides
+    coastline geometries used to estimate the distance
+    between recent earthquake epicenters and the nearest
+    coast. The dataset is available in the public
+    domain~\cite{naturalearth}.
+\end{itemize}
+
+\subsection*{Access and Responsible Use}
+
+All five monitoring sources are publicly accessible without
+API authentication. Their endpoints, query parameters, access
+conditions, and ingestion settings are documented in
+\path{config/sources.yaml}.
+
+The system uses identified HTTP requests, controlled polling,
+and source-specific extraction strategies to reduce unnecessary
+requests and respect documented access limitations.
+
+Original source responses are preserved in the Bronze layer
+to maintain provenance and support reproducibility. External
+datasets retain their corresponding attribution, and official
+tsunami bulletins are distinguished from the analytical
+indicators generated by the system.
+\section{System Architecture}                  % CP 4
+\label{sec:system_architecture}
+
+The Tsunami Monitoring System follows a Medallion
+architecture organized into Bronze, Silver, and Gold layers.
+This approach separates raw data collection, data preparation,
+persistent storage, and analytical processing.
+
+The architecture was developed progressively throughout the
+four workshops, starting with source integration and a
+canonical data model, and evolving into an automated
+monitoring system with scheduled ingestion, event matching,
+analytical indicators, and an interactive dashboard.
+
+The system runs locally using Docker Compose, with shared
+Python modules for ingestion and processing, Apache Airflow
+for orchestration, PostgreSQL/PostGIS for persistent storage,
+PySpark for analytical processing, and Plotly Dash for
+visualization.
+
+\subsection{Logical Architecture}
+
+Figure~\ref{fig:final_architecture} presents the main components and data flows of the final system.
+
+\begin{figure}[H]
+    \centering
+    \begin{adjustbox}{
+        max width=0.98\textwidth,
+        max totalheight=0.72\textheight
+    }
+    \begin{tikzpicture}[
+        font=\small,
+        component/.style={
+            draw=black!65,
+            rounded corners=3pt,
+            align=center,
+            minimum height=1cm,
+            text width=3.6cm,
+            inner sep=5pt,
+            fill=blue!5
+        },
+        storage/.style={
+            component,
+            fill=gray!10
+        },
+        bronze/.style={
+            component,
+            fill=brown!15
+        },
+        silver/.style={
+            component,
+            fill=gray!18
+        },
+        gold/.style={
+            component,
+            fill=yellow!20
+        },
+        presentation/.style={
+            component,
+            fill=green!10
+        },
+        flow/.style={
+            -{Latex[length=2mm]},
+            thick,
+            draw=black!75,
+            shorten >=2pt,
+            shorten <=2pt
+        },
+        branch/.style={
+            thick,
+            draw=black!75
+        },
+        contextflow/.style={
+            flow,
+            dashed
+        }
+    ]
+
+    \node[component,text width=9cm]
+    (sources) at (0,0)
+    {
+        \textbf{External Data Sources}\\
+        NOAA HazEL, USGS FDSN, USGS Real-time, NTWC, PTWC
+    };
+
+    \node[component,text width=8cm]
+    (ingestion) at (0,-1.5)
+    {
+        \textbf{Data Ingestion}\\
+        Historical extraction, polling and reconciliation
+    };
+
+    \node[bronze,text width=4.5cm]
+    (bronze) at (0,-3)
+    {
+        \textbf{Bronze Layer}\\
+        Raw files and manifests
+    };
+
+    \node[component,text width=5.5cm]
+    (processing) at (0,-4.6)
+    {
+        \textbf{Silver Processing}\\
+        Normalization and validation\\
+        Deduplication
+    };
+
+    \node[silver,text width=4cm]
+    (silver) at (-3,-6.8)
+    {
+        \textbf{Silver Layer}\\
+        Normalized Parquet files\\
+        Accepted records\\
+        Rejected records
+    };
+
+    \node[storage,text width=4cm]
+    (database) at (3,-6.8)
+    {
+        \textbf{PostgreSQL/PostGIS}\\
+        Canonical observations\\
+        Audit and links\\
+        Watermarks
+    };
+
+    \node[component,text width=4.2cm]
+    (analytics) at (0,-9)
+    {
+        \textbf{Gold Processing}\\
+        PySpark consolidation\\
+        Analytical indicators
+    };
+
+    \node[storage,text width=2.6cm]
+    (metadata) at (4.7,-9)
+    {
+        \textbf{Airflow Metadata}\\
+        DAG run history
+    };
+
+    \node[gold,text width=4cm]
+    (governance) at (-3,-11.2)
+    {
+        \textbf{Governance Gold}\\
+        Data quality\\
+        Pipeline health
+    };
+
+    \node[gold,text width=4cm]
+    (storytelling) at (3,-11.2)
+    {
+        \textbf{Storytelling Gold}\\
+        Seismic activity\\
+        Hazard indicators
+    };
+
+    \node[presentation,text width=8cm]
+    (dashboard) at (0,-13.4)
+    {
+        \textbf{Plotly Dash Monitoring Dashboard}\\
+        Storytelling and Data Governance tabs\\
+        \texttt{localhost:8050}
+    };
+
+    \draw[flow] (sources.south) -- (ingestion.north);
+
+    \draw[flow] (ingestion.south) -- (bronze.north);
+
+    \draw[flow]
+        (bronze.south) --
+        node[right,font=\scriptsize,xshift=2pt]
+        {Arrival marker}
+        (processing.north);
+
+    \draw[flow] (processing.south) -- ++(0,-0.35) -| (silver.north);
+
+    \draw[flow] (silver.east) -- node[above,font=\scriptsize] {Load} (database.west);
+
+    \draw[flow]
+        (silver.south) --
+        ++(0,-0.35) -|
+        ([xshift=-10mm]analytics.north);
+
+    \draw[contextflow]
+        (database.south) --
+        ++(0,-0.35) -|
+        ([xshift=10mm]analytics.north);
+
+    \draw[contextflow]
+        (metadata.west) -- (analytics.east);
+
+    \coordinate (goldbranch)
+        at ($(analytics.south)+(0,-0.35)$);
+
+    \draw[branch,shorten <=2pt]
+        (analytics.south) -- (goldbranch);
+
+    \draw[flow,shorten <=0pt]
+        (goldbranch) -| (governance.north);
+
+    \draw[flow,shorten <=0pt]
+        (goldbranch) -| (storytelling.north);
+
+    \draw[flow]
+        (governance.south) --
+        ++(0,-0.35) -|
+        ([xshift=-20mm]dashboard.north);
+
+    \draw[flow]
+        (storytelling.south) --
+        ++(0,-0.35) -|
+        ([xshift=20mm]dashboard.north);
+
+    \end{tikzpicture}
+    \end{adjustbox}
+
+    \caption{Logical architecture of the final Tsunami
+    Monitoring System. Solid arrows represent the main
+    data flow, while dashed arrows represent operational
+    context consumed by the analytical layer.}
+    \label{fig:final_architecture}
+\end{figure}
+
+\paragraph{Bronze layer.}
+The Bronze layer preserves original responses from external
+sources in their native formats, together with manifests
+describing each ingestion run. These artifacts provide
+traceability and allow previously captured observations to
+be processed again without requesting them from the provider.
+
+\paragraph{Silver layer.}
+The Silver layer converts heterogeneous source responses into
+normalized Parquet datasets. Observations are validated,
+standardized, and organized into four topics: earthquakes,
+historical tsunamis, tsunami bulletins, and rejected records.
+
+\paragraph{Canonical database.}
+PostgreSQL, extended with PostGIS, provides persistent storage
+for normalized observations, source metadata, ingestion runs,
+watermarks, rejected records, and cross-source relationships.
+It supports transactional loading and geographic operations
+required for event identification.
+
+\paragraph{Gold layer.}
+The Gold layer uses PySpark to consolidate Silver snapshots
+and calculate analytical indicators. It also retrieves
+cross-source relationships, ingestion runs, and watermarks
+from PostgreSQL, together with workflow execution information
+from Airflow.
+
+Two complementary Parquet datasets are published:
+
+\begin{itemize}
+    \item \textbf{Governance:} data completeness, validation,
+    processing volume, freshness, and pipeline health.
+
+    \item \textbf{Storytelling:} seismic activity, historical
+    context, tsunami relevance, official bulletins, and
+    geographic and temporal indicators.
+\end{itemize}
+
+\paragraph{Presentation layer.}
+The final Plotly Dash application consumes the Gold
+publications through two integrated tabs. The dashboard
+does not directly query external providers or the canonical
+database. This separation allows analytical processing and
+visualization to operate independently of source ingestion.
+
+The dashboard displays the latest available complete Gold
+publication. Therefore, its analytical state corresponds to
+the publication time rather than necessarily to the latest
+committed database observation.
+
+\subsection{Technical Deployment}
+
+The infrastructure is deployed locally using Docker
+Compose~\cite{dockercompose}. The deployment separates the
+project database, orchestration services, analytical
+processing, and dashboard application, while preserving data
+through persistent volumes and mounted host directories.
+
+Figure~\ref{fig:final_deployment} illustrates the deployment
+structure.
+
+\begin{figure}[H]
+    \centering
+    \begin{adjustbox}{max width=\linewidth,max totalheight=0.6\textheight}
+    \begin{tikzpicture}[
+        font=\small,
+        service/.style={
+            draw=black!65,
+            rounded corners=3pt,
+            align=center,
+            minimum height=1.2cm,
+            text width=3.5cm,
+            fill=blue!5
+        },
+        datastore/.style={
+            service,
+            fill=gray!12
+        },
+        files/.style={
+            service,
+            fill=yellow!15
+        },
+        connection/.style={
+            -{Latex[length=2mm]},
+            thick,
+            shorten >=2pt,
+            shorten <=2pt
+        },
+        mount/.style={
+            connection,
+            dashed
+        }
+    ]
+
+    % Airflow services
+    \node[service,text width=5.1cm] (airflow) at (-3.2,0)
+    {
+        \textbf{Apache Airflow 2.10.4}\\[2pt]
+        Scheduler, Webserver, Triggerer\\
+        LocalExecutor and local PySpark\\
+        \texttt{localhost:8080}
+    };
+
+    % Dashboard container
+    \node[service,fill=green!10] (dashboard) at (4.2,0)
+    {
+        \textbf{Dashboard Container}\\
+        Plotly Dash\\
+        \texttt{localhost:8050}
+    };
+
+    % Project database
+    \node[datastore,text width=2.9cm] (projectdb) at (-5,-2.7)
+    {
+        \textbf{Project Database}\\
+        PostgreSQL /\\
+        PostGIS\\
+        \texttt{localhost:5433}\\
+        Persistent volume
+    };
+
+    % Airflow database
+    \node[datastore,text width=2.9cm] (airflowdb) at (-1.1,-2.7)
+    {
+        \textbf{Airflow Database}\\
+        PostgreSQL\\
+        Workflow metadata\\
+        Persistent volume
+    };
+
+    % Shared directories
+    \node[files,text width=3.6cm] (directories) at (4.2,-2.7)
+    {
+        \textbf{Host Directories}\\[2pt]
+        Bronze files\\
+        Silver Parquet files\\
+        Gold Parquet files
+    };
+
+    % Database connections
+    \draw[connection]
+        (airflow.south west) -- (projectdb.north);
+
+    \draw[connection]
+        (airflow.south east) -- (airflowdb.north);
+
+    % Shared filesystem access
+    \draw[mount]
+        (airflow.east) -- (1.6,0)
+        |- (directories.west);
+
+    \draw[mount]
+        (dashboard.south) --
+        node[right,font=\scriptsize] {Gold read-only}
+        (directories.north);
+
+    % Infrastructure description
+    \node[
+        draw=black!45,
+        rounded corners=3pt,
+        fill=gray!5,
+        align=center,
+        text width=11.5cm,
+        minimum height=0.8cm
+    ] at (0,-4.5)
+    {
+        \textbf{Local Docker Compose Environment}\\
+        Container networking, configuration and persistent storage
+    };
+
+    \end{tikzpicture}
+    \end{adjustbox}
+
+    \caption{Local deployment architecture. Solid arrows
+    represent database connections and dashed arrows represent
+    access to mounted filesystem directories.}
+    \label{fig:final_deployment}
+\end{figure}
+
+The project database and the Airflow metadata database are
+independent services. This separation prevents workflow
+management information from being mixed with scientific
+observations and the canonical data model.
+
+Bronze, Silver, and Gold directories are mounted from the
+host filesystem, allowing generated files to remain available
+after container restarts. PostgreSQL data are preserved
+through named Docker volumes.
+
+PySpark runs in local mode inside the Airflow execution
+environment rather than in a separate distributed cluster.
+The default configuration uses two processing threads and
+a 1~GB Spark driver memory allocation, reflecting the
+hardware constraints of the local deployment.
+
+The dashboard runs as an independent container and mounts
+the Gold directory with read-only access.
+
+\subsection{Technology Choices}
+
+Table~\ref{tab:architecture_technologies} summarizes the
+main technologies and their responsibilities.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Main architectural technologies.}
+    \label{tab:architecture_technologies}
+
+    \begin{tabularx}{\textwidth}{@{}L{3.5cm}L{3.8cm}Y@{}}
+        \toprule
+        \textbf{Technology} &
+        \textbf{Responsibility} &
+        \textbf{Selection rationale} \\
+        \midrule
+
+        Docker Compose~\cite{dockercompose} &
+        Infrastructure deployment &
+        Reproducible environments and persistent services. \\
+        \addlinespace[2pt]
+
+        Apache Airflow~\cite{airflow} &
+        Workflow orchestration &
+        Scheduling, retries, task dependencies, and
+        execution monitoring. \\
+
+        PostgreSQL~\cite{postgresql}\newline
+        PostGIS~\cite{postgis} &
+        Canonical database &
+        Transactional integrity, relational constraints,
+        and geographic queries. \\
+
+        Python and pandas~\cite{pandas} &
+        Ingestion and Silver processing &
+        Flexible source integration, normalization,
+        and data validation. \\
+        \addlinespace[2pt]
+
+        Apache Parquet~\cite{parquet} &
+        Silver and Gold storage &
+        Typed columnar storage, compression, and
+        compatibility with analytical tools. \\
+
+        PySpark~\cite{pyspark} &
+        Gold analytical processing &
+        Consolidation of snapshots and calculation
+        of analytical indicators. \\
+
+        Plotly Dash~\cite{dash} &
+        Monitoring dashboard &
+        Interactive visualization and communication
+        of analytical results. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Command-Line Interface and Shared Processing}
+
+The command-line application, implemented in
+\path{ingest.py}, provides three execution modes:
+historical, incremental, and status.
+
+Both the command-line interface and Airflow workflows
+reuse the Python modules located in \path{src/}.
+This avoids maintaining separate implementations of
+extraction, normalization, database loading, and event
+matching.
+
+The command-line ingestion modes process their own
+manifests directly, while Airflow uses arrival markers
+to coordinate Bronze and Silver workflows.
+
+The status mode provides read-only access to source
+watermarks, ingestion results, and observation counts.
+
+Workflow schedules, incremental processing, and recovery
+mechanisms are described in
+Section~\ref{sec:ingestion_methodology}.
+
+\subsection{Structured Logging and Observability}
+
 The command-line ingestion (\texttt{ingest.py}) writes one JSON object per line. Every line carries the time in UTC, the level, the logger and the message, and the important events add their own fields: the source and the run identifier with the read, accepted, updated, unchanged and rejected counts when a source is loaded; the number of candidate records when a feed changed; the relation counts when matching finishes; the attempt and the waiting time when a download is retried. A run can therefore be followed, or filtered, by run identifier and source without parsing free text. Setting \texttt{LOG\_FORMAT=text} restores plain lines for reading in a terminal. Inside Airflow the tasks keep Airflow's own handlers, which already store one log per DAG run, task and attempt.
+
+Airflow execution history and committed ingestion audit records also provide operational context for the Governance layer.
+
+\subsection{Architectural Evolution}
+
+The final architecture consolidates the technical decisions
+and improvements introduced throughout the four workshops.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Evolution of the system architecture.}
+    \label{tab:architecture_evolution}
+
+    \begin{tabularx}{\textwidth}{@{}L{2.3cm}YY@{}}
+        \toprule
+        \textbf{Stage} &
+        \textbf{Architectural contribution} &
+        \textbf{Purpose} \\
+        \midrule
+
+        Workshop 1 &
+        Source validation, canonical mapping,
+        geographic scope, and ingestion contract. &
+        Establish a consistent foundation for
+        heterogeneous observations. \\
+
+        Workshop 2 &
+        Docker Compose, PostgreSQL/PostGIS,
+        Bronze and Silver layers, and historical
+        ingestion workflows. &
+        Implement reproducible extraction,
+        normalization, and persistent storage. \\
+
+        Workshop 3 &
+        Incremental ingestion, catalog reconciliation,
+        watermarks, event matching, and PySpark Gold
+        processing. &
+        Support continuous updates, source integration,
+        and analytical publication. \\
+
+        Workshop 4 &
+        Governance and Storytelling dashboards,
+        additional indicators, and historical-versus-current
+        comparisons. &
+        Communicate data quality and hazard-related
+        information to the functional user. \\
+
+        Final Project &
+        Unified dashboard, structured logging,
+        distance-to-coast analysis, sensitivity evaluation,
+        and recovery validation. &
+        Consolidate the system into an integrated,
+        testable, and reproducible monitoring product. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The separation of ingestion, storage, analytics, and
+visualization was maintained throughout the project.
+This organization allows individual components to evolve
+without requiring a complete redesign of the pipeline.
+
 \section{Data Model}                           % CP 5
-% TODO: ER diagram, canonical event + domain tables; full dictionary in Appendix A.
+\label{sec:data_model}
+
+The system implements the canonical data model proposed in
+Workshop~1 using PostgreSQL and PostGIS. The model integrates
+heterogeneous earthquake, tsunami, and bulletin observations
+while preserving their original source identity and provenance.
+
+The relational schema contains 14 tables organized into
+three functional areas: event representation, source and
+ingestion management, and NOAA reference catalogs.
+
+\subsection{Canonical Event Model}
+
+The \path{event} table provides a common representation
+of observations from the five integrated sources. Each
+observation has an internal identifier and a unique
+combination of source and external identifier.
+
+Common attributes include temporal information, geographic
+coordinates, severity descriptors, and references to the
+original Bronze records.
+
+Domain-specific attributes are stored in three specialized
+tables:
+
+\begin{itemize}
+    \item \textbf{Earthquake:} magnitude, magnitude type,
+    depth, location description, and source revision metadata.
+
+    \item \textbf{Tsunami event:} cause, validity, region,
+    maximum water height, and reported earthquake attributes.
+
+    \item \textbf{Tsunami bulletin:} warning center,
+    CAP identifier, issue time, severity, urgency,
+    certainty, and preliminary earthquake information.
+\end{itemize}
+
+Composite foreign keys ensure that each specialized record
+corresponds to the appropriate canonical event type.
+
+The \path{event_group} and \path{event_relation} tables
+represent cross-source identities and relationships without
+discarding the original observations.
+
+\subsection{Relational Structure}
+
+Figures~\ref{fig:final_data_model} and~\ref{fig:operational_data_model}
+show the scientific and operational parts of the relational schema.
+Only key attributes are displayed; the full column definitions are
+provided in Appendix~\ref{app:data-dictionary}. The running database
+was checked against the expected 14 tables and their column counts
+(108 columns in total).
+
+\begin{figure}[!htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.0}
+    \begin{adjustbox}{max width=\linewidth,max totalheight=0.70\textheight}
+    \begin{tikzpicture}[
+        font=\footnotesize,
+        erbox/.style={draw=black!65,rounded corners=2pt,
+            inner sep=4pt,align=left,minimum width=3.9cm,
+            anchor=north},
+        ercore/.style={erbox,fill=blue!10},
+        erdetail/.style={erbox,fill=green!8},
+        erref/.style={erbox,fill=yellow!12},
+        erops/.style={erbox,fill=gray!10},
+        erline/.style={draw=black!70,semithick},
+        ercard/.style={font=\scriptsize,fill=white,inner sep=1pt}
+    ]
+    \node[erref,minimum width=3.9cm] (src) at (-4.8,0) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{source}} \\ \hline
+        \textbf{PK}\ \texttt{source\_id} \\
+        \texttt{name} \\
+        \texttt{format} \\
+        \end{tabular}
+    };
+
+    \node[ercore,minimum width=3.9cm] (ev) at (0,0) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{event}} \\ \hline
+        \textbf{PK}\ \texttt{event\_id} \\
+        \textbf{FK}\ \texttt{source} \\
+        \textbf{FK}\ \texttt{event\_group\_id} \\
+        \texttt{external\_id} \\
+        \texttt{event\_type} \\
+        \texttt{timestamp} \\
+        \texttt{latitude / longitude} \\
+        \texttt{geom} \\
+        \texttt{content\_hash} \\
+        \end{tabular}
+    };
+
+    \node[ercore,minimum width=3.9cm] (grp) at (4.8,0) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{event\_group}} \\ \hline
+        \textbf{PK}\ \texttt{event\_group\_id} \\
+        \texttt{event\_type} \\
+        \texttt{evidence\_reference} \\
+        \end{tabular}
+    };
+
+    \node[ercore,minimum width=3.9cm] (rel) at (4.8,-2.7) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{event\_relation}} \\ \hline
+        \textbf{PK}\ \texttt{relation\_id} \\
+        \textbf{FK}\ \texttt{from\_event\_id} \\
+        \textbf{FK}\ \texttt{to\_event\_id} \\
+        \texttt{relation\_type} \\
+        \texttt{review\_status} \\
+        \end{tabular}
+    };
+
+    \node[erdetail,minimum width=3.9cm] (eq) at (-4.8,-6.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{earthquake}} \\ \hline
+        \textbf{PK/FK}\ \texttt{event\_id} \\
+        \textbf{FK}\ \texttt{event\_type} \\
+        \texttt{magnitude} \\
+        \texttt{depth\_km} \\
+        \texttt{source\_updated\_at} \\
+        \end{tabular}
+    };
+
+    \node[erdetail,minimum width=3.9cm] (ts) at (0,-6.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{tsunami\_event}} \\ \hline
+        \textbf{PK/FK}\ \texttt{event\_id} \\
+        \textbf{FK}\ \texttt{event\_type} \\
+        \textbf{FK}\ \texttt{cause\_code} \\
+        \textbf{FK}\ \texttt{event\_validity} \\
+        \textbf{FK}\ \texttt{region\_code} \\
+        \textbf{FK}\ \texttt{warning\_status\_id} \\
+        \texttt{max\_water\_height} \\
+        \end{tabular}
+    };
+
+    \node[erdetail,minimum width=3.9cm] (bul) at (4.8,-6.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{tsunami\_bulletin}} \\ \hline
+        \textbf{PK/FK}\ \texttt{event\_id} \\
+        \textbf{FK}\ \texttt{event\_type} \\
+        \textbf{UQ}\ \texttt{cap\_identifier} \\
+        \texttt{sent\_at} \\
+        \texttt{cap\_severity} \\
+        \texttt{preliminary\_magnitude} \\
+        \end{tabular}
+    };
+
+    \node[erref,minimum width=3.1cm] (cause) at (-5.1,-11.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{noaa\_cause}} \\ \hline
+        \textbf{PK}\ \texttt{code} \\
+        \texttt{description} \\
+        \end{tabular}
+    };
+
+    \node[erref,minimum width=3.1cm] (valid) at (-1.7,-11.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{noaa\_event\_validity}} \\ \hline
+        \textbf{PK}\ \texttt{code} \\
+        \texttt{description} \\
+        \end{tabular}
+    };
+
+    \node[erref,minimum width=3.1cm] (region) at (1.7,-11.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{noaa\_region}} \\ \hline
+        \textbf{PK}\ \texttt{code} \\
+        \texttt{description} \\
+        \end{tabular}
+    };
+
+    \node[erref,minimum width=3.1cm] (warning) at (5.1,-11.25) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{noaa\_warning\_status}} \\ \hline
+        \textbf{PK}\ \texttt{code} \\
+        \texttt{description} \\
+        \end{tabular}
+    };
+
+    % Cardinalities are written at the corresponding endpoints.
+    \draw[erline] (src.east) -- node[ercard,near start,above]{1}
+        node[ercard,near end,above]{0..*} (ev.west |- src.east);
+    \draw[erline] (ev.east |- grp.west) --
+        node[ercard,near start,above]{0..*}
+        node[ercard,near end,below]{0..1} (grp.west);
+    \draw[erline] ([yshift=-3.05cm]ev.north east) --
+        node[ercard,near start,above]{1}
+        node[ercard,near end,above]{0..*}
+        node[ercard,midway,below]{2 FKs} ([yshift=-0.35cm]rel.north west);
+
+    % Domain detail records: each references exactly one event.
+    \coordinate (eb) at (0,-5.55);
+    \draw[erline] (ev.south) -- (eb);
+    \draw[erline] (eb) -| node[ercard,pos=.94,left]{0..1} (eq.north);
+    \draw[erline] (eb) -- node[ercard,near end,right]{0..1} (ts.north);
+    \draw[erline] (eb) -| node[ercard,pos=.94,right]{0..1} (bul.north);
+    \node[ercard,anchor=east] at ([xshift=-1mm,yshift=-2mm]ev.south) {1};
+
+    % Four independent nullable descriptor foreign keys.
+    \coordinate (nb) at (0,-10.4);
+    \draw[erline] (ts.south) -- node[ercard,near start,right]{0..*} (nb);
+    \foreach \n in {cause,valid,region,warning}{
+        \draw[erline] (nb) -| node[ercard,pos=.95,right]{0..1} (\n.north);
+    }
+    \node[ercard,anchor=south] at ([xshift=1.6cm]nb) {four FKs};
+    \end{tikzpicture}
+    \end{adjustbox}
+    \caption{Scientific relational model (selected attributes).
+    PK: primary key; FK: foreign key; UQ: unique constraint.
+    The event source key is UQ (source, external\_id).
+    Domain FKs combine event\_id and event\_type;
+    the two relation FKs refer to separate event roles.
+    Cardinalities at shared branches apply to each relationship.}
+    \label{fig:final_data_model}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.0}
+    \begin{adjustbox}{max width=\linewidth,max totalheight=0.70\textheight}
+    \begin{tikzpicture}[
+        font=\footnotesize,
+        erbox/.style={draw=black!65,rounded corners=2pt,
+            inner sep=4pt,align=left,minimum width=3.9cm,
+            anchor=north},
+        ercore/.style={erbox,fill=blue!10},
+        erdetail/.style={erbox,fill=green!8},
+        erref/.style={erbox,fill=yellow!12},
+        erops/.style={erbox,fill=gray!10},
+        erline/.style={draw=black!70,semithick},
+        ercard/.style={font=\scriptsize,fill=white,inner sep=1pt}
+    ]
+    \node[erref,minimum width=4cm] (src) at (-5.15,0) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{source}} \\ \hline
+        \textbf{PK}\ \texttt{source\_id} \\
+        \texttt{name} \\
+        \texttt{url} \\
+        \end{tabular}
+    };
+
+    \node[erops,minimum width=4cm] (run) at (0,0) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{ingestion\_run}} \\ \hline
+        \textbf{PK}\ \texttt{run\_id} \\
+        \textbf{FK}\ \texttt{source\_id} \\
+        \texttt{mode / status} \\
+        \texttt{started\_at} \\
+        \texttt{finished\_at} \\
+        \texttt{read\_count} \\
+        \texttt{accepted\_count} \\
+        \texttt{updated\_count} \\
+        \texttt{unchanged\_count} \\
+        \texttt{rejected\_count} \\
+        \end{tabular}
+    };
+
+    \node[erops,minimum width=4cm] (st) at (5.15,0) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{ingestion\_state}} \\ \hline
+        \textbf{PK/FK}\ \texttt{source\_id} \\
+        \textbf{FK}\ \texttt{last\_successful\_run\_id} \\
+        \texttt{watermark} \\
+        \end{tabular}
+    };
+
+    \node[erops,minimum width=4cm] (rej) at (-5.15,-3.3) {
+        \begin{tabular}{@{}l@{}}
+        \textbf{\texttt{rejected\_record}} \\ \hline
+        \textbf{PK}\ \texttt{rejection\_id} \\
+        \textbf{FK}\ \texttt{source\_id} \\
+        \textbf{FK}\ \texttt{run\_id} \\
+        \texttt{external\_id} \\
+        \texttt{reason} \\
+        \texttt{raw\_reference} \\
+        \texttt{rejected\_at} \\
+        \end{tabular}
+    };
+
+    \draw[erline] (src.east) -- node[ercard,near start,above]{1}
+        node[ercard,near end,above]{0..*} (run.west |- src.east);
+    \draw[erline] (run.east |- st.west) --
+        node[ercard,near start,above]{0..1}
+        node[ercard,near end,below]{0..*} (st.west);
+    \draw[erline] (src.north) -- ++(0,.55) -|
+        (st.north);
+    \node[ercard,anchor=west] at ([yshift=.12cm]src.north) {1};
+    \node[ercard,anchor=east] at ([yshift=.12cm]st.north) {0..1};
+    \draw[erline] (src.south) -- node[ercard,near start,right]{1}
+        node[ercard,near end,right]{0..*} (rej.north);
+    \draw[erline] (run.west |- rej.north east) --
+        node[ercard,near start,above]{1}
+        node[ercard,near end,below]{0..*} (rej.north east);
+    \end{tikzpicture}
+    \end{adjustbox}
+    \caption{Operational relational model (selected attributes).
+    The source table is shared with the scientific model.
+    Each ingestion state may reference its last successful run;
+    each rejected record references its source and ingestion run.}
+    \label{fig:operational_data_model}
+\end{figure}
+
+\FloatBarrier
+
+Event relations preserve their two event references and review status.
+The NOAA descriptor foreign keys are optional. PostGIS generates a
+WGS84 point geometry from available coordinates, with a GiST spatial
+index for geographic queries and matching.
+
+\subsection{Evolution of the Data Model}
+
+The final relational structure preserves the entities and
+relationships defined in Workshop~1. Subsequent workshops
+introduced implementation-level improvements rather than
+replacing the original conceptual model.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Evolution from the Workshop~1 conceptual model
+    to the implemented relational schema.}
+    \label{tab:data_model_evolution}
+
+    \begin{tabularx}{\textwidth}{@{}L{3cm}YY@{}}
+        \toprule
+        \textbf{Aspect} &
+        \textbf{Workshop 1} &
+        \textbf{Final implementation} \\
+        \midrule
+
+        Identifiers &
+        Conceptual string identifiers &
+        Generated BIGINT identifiers and unique source keys. \\
+
+        Spatial representation &
+        Latitude and longitude &
+        PostGIS point geometry and GiST spatial index. \\
+
+        Data integrity &
+        Conceptual domain relationships &
+        Foreign keys, uniqueness, range and type constraints. \\
+
+        Revision handling &
+        Source identifiers &
+        Content hashes and revision-aware loading. \\
+
+        Ingestion audit &
+        Basic processing counters &
+        Persistent audit records, watermarks and
+        unchanged-record counts. \\
+
+        Domain attributes &
+        Initial scientific attributes &
+        Additional tsunami location and classification fields. \\
+
+        Event integration &
+        Proposed event groups and relations &
+        Automated matching with reviewable relationships. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The database definitions are maintained in
+\path{sql/01_schema.sql}, reference catalogs in
+\path{sql/02_reference_data.sql}, and the Workshop~3
+migration in \path{sql/03_workshop3.sql}.
+
+The complete PostgreSQL schema, field definitions, constraints,
+source mappings, and Gold analytical schemas are documented
+in Appendix~\ref{app:data-dictionary}.
 
 \section{Historical and Incremental Ingestion}
 \label{sec:ingestion_methodology}
@@ -928,7 +2008,243 @@ The five sources describe related events with separate records, so the database 
 
 \paragraph{Reassessment and other relations.} Each run reassesses the automatic relations: contradictory new data reject a relation, missing data return it to pending, and manual decisions are never overwritten. The same engine links NTWC and PTWC bulletins to earthquakes (\path{reports_on}), with a window of 120~s around the origin time in the CAP message, 100~km and 0.5 magnitude units; automatic acceptance also requires 25~km and the same magnitude type. Finally, a real-time and a catalog record with the same USGS identifier form an \path{identity_candidate}; once accepted without conflicts, both records join one identity group (\path{event_group}) and are kept. An accepted relation means that the evidence meets the project rule; it is not an independent scientific attribution.
 \section{Analytical Methods and Hazard Indicator} % CP 9
-% TODO: temporal and geographic analysis, historical vs current (Poisson), Tsunami Relevance Level.
+\label{sec:analytical_methods}
+
+The analytical layer transforms consolidated observations
+into indicators that support the Pacific monitoring analyst.
+The methodology combines descriptive temporal and geographic
+analysis, historical comparisons, and a rule-based indicator
+for prioritizing recent earthquakes.
+
+The calculations are implemented in
+\path{src/gold.py}, \path{src/gold_indicators.py}, and
+\path{src/gold_dashboard.py}, with configurable parameters
+defined in \path{config/sources.yaml}.
+
+\subsection*{Temporal Analysis}
+
+Temporal analysis uses UTC timestamps and the available
+event dates to describe the evolution of seismic and
+tsunami activity.
+
+The Gold layer calculates annual earthquake and tsunami
+counts by source, earthquake magnitude distributions
+using intervals of 0.5 magnitude units, tsunami water-height
+distributions using intervals of 1~m, and bulletin counts
+by warning center.
+
+The dashboard also provides recent-earthquake views for
+the previous 24 hours and seven days, measured relative
+to the selected Gold publication.
+
+Historical comparisons are restricted to 2010--2025.
+Earthquakes incorporated through catalog reconciliation
+after this period are excluded from the historical
+baseline.
+
+\subsection*{Geographic Analysis}
+
+The geographic analysis uses WGS84 coordinates and the
+Pacific query area configured for USGS FDSN: latitudes
+between $-60^\circ$ and $65^\circ$, and longitudes between
+$100^\circ$ and $300^\circ$, expressed in the
+$[0,360]$ longitude convention.
+
+The same query area is applied to recent earthquakes
+from the worldwide USGS feed.
+
+Historical observations are aggregated into geographic
+cells of $10^\circ \times 10^\circ$. For each cell,
+the regional baseline includes:
+
+\begin{itemize}
+    \item Historical earthquake count and maximum magnitude.
+    \item Count of probable or definite historical tsunamis.
+    \item Maximum reported tsunami water height.
+\end{itemize}
+
+These aggregations identify areas with concentrated
+historical activity and provide context for recent
+earthquakes. The cells are defined in angular coordinates
+and therefore do not represent equal surface areas.
+
+\subsection*{Historical versus Current Activity}
+
+The system compares the number of recent earthquakes
+with the historical occurrence rate in each geographic
+cell and across the complete Pacific query area.
+
+To maintain comparability, both populations use the
+same geographic filter and a minimum magnitude of 6.0.
+The historical period covers 2010--2025, while the
+current observation window covers the preceding 30 days.
+
+The expected number of earthquakes in the current
+window is calculated as:
+
+\begin{equation}
+    \lambda =
+    \frac{N_h}{T_h} \cdot T_c
+\end{equation}
+
+where $N_h$ is the historical earthquake count,
+$T_h$ is the historical period in days, and $T_c$
+is the current window of 30 days.
+
+The observed-to-expected ratio is defined as:
+
+\begin{equation}
+    R = \frac{N_c}{\lambda}
+\end{equation}
+
+where $N_c$ represents the observed earthquake count.
+Values above one indicate activity exceeding the
+historical average for an equivalent period.
+
+A Poisson distribution is used as a descriptive
+reference to estimate the probability of observing
+at least $N_c$ earthquakes:
+
+\begin{equation}
+    P(X \geq N_c) =
+    1 - \sum_{k=0}^{N_c-1}
+    \frac{e^{-\lambda}\lambda^k}{k!},
+    \qquad X \sim \mathrm{Poisson}(\lambda)
+\end{equation}
+
+The ratio and probability are not calculated when the
+historical expected count is zero.
+
+This comparison provides an indication of unusual
+seismic activity under a constant-rate assumption.
+Earthquake clustering and aftershock sequences may
+violate this assumption; therefore, the result is
+descriptive and does not represent the probability
+of a tsunami.
+
+\subsection*{Tsunami Relevance Level}
+
+The Tsunami Relevance Level (TRL), proposed in
+Workshop~1, is a rule-based indicator designed to
+prioritize earthquakes requiring closer attention
+from a tsunami-monitoring perspective.
+
+The indicator is calculated for earthquakes with
+magnitude $M \geq 6.0$ using three components:
+
+\begin{equation}
+    S = P_M + P_D + P_H
+\end{equation}
+
+where $P_M$ represents magnitude points, $P_D$
+represents the shallow-depth contribution, and
+$P_H$ represents the historical tsunami contribution.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Tsunami Relevance Level scoring criteria.}
+    \label{tab:relevance_scoring}
+
+    \begin{tabularx}{\textwidth}{@{}L{3cm}Yr@{}}
+        \toprule
+        \textbf{Component} &
+        \textbf{Condition} &
+        \textbf{Points} \\
+        \midrule
+
+        Magnitude &
+        $6.0 \leq M < 7.0$ & 1 \\
+
+        Magnitude &
+        $7.0 \leq M < 8.0$ & 2 \\
+
+        Magnitude &
+        $M \geq 8.0$ & 3 \\
+
+        Depth &
+        Focal depth $\leq 70$ km & 1 \\
+
+        Historical context &
+        At least one qualifying earlier tsunami
+        within 300 km & 1 \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+The historical contribution considers probable or
+definite NOAA HazEL tsunamis caused by earthquakes
+(validity codes 3--4 and cause code 1).
+
+Only tsunamis occurring more than one hour before
+the evaluated earthquake are considered. Relations
+to its own tsunami are excluded, preventing the
+associated event from contributing to its historical
+score.
+
+The resulting score is classified according to
+Table~\ref{tab:relevance_levels}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{Tsunami Relevance Level classification.}
+    \label{tab:relevance_levels}
+
+    \begin{tabularx}{\textwidth}{@{}L{3.4cm}L{2cm}Y@{}}
+        \toprule
+        \textbf{Level} &
+        \textbf{Score} &
+        \textbf{Interpretation} \\
+        \midrule
+
+        LOW &
+        0--2 &
+        Lower monitoring priority. \\
+
+        MODERATE &
+        3 &
+        Increased monitoring attention. \\
+
+        HIGH &
+        4--5 &
+        Higher monitoring priority. \\
+
+        OFFICIAL ALERT &
+        Override &
+        Latest accepted linked CAP bulletin with
+        Moderate, Severe, or Extreme severity. \\
+
+        NOT RATED &
+        -- &
+        Earthquake below the minimum magnitude
+        required for scoring. \\
+
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Earthquakes deeper than 300~km are classified as LOW
+regardless of their numerical score, unless the
+official-bulletin override applies.
+
+The override uses the latest bulletin associated
+through an accepted \path{reports_on} relationship.
+It identifies official information and does not
+represent an independently generated tsunami warning.
+
+The indicator is evaluated against historical
+earthquakes using two complementary measures:
+the percentage of tsunami-linked earthquakes rated
+MODERATE or higher, and the percentage of earthquakes
+without an accepted tsunami link rated HIGH or higher.
+
+The absence of an accepted relationship does not prove
+that an earthquake did not generate a tsunami.
+
+The validation and sensitivity results are presented
+in Section~\ref{sec:sensitivity}.
 
 \subsection*{Distance to the Coast}
 Each recent earthquake in the Gold layer carries \texttt{distance\_to\_coast\_km}, the great-circle distance to the nearest coastline. The coastline is the Natural Earth 1:10m coastline~\cite{naturalearth} (public domain), clipped to the USGS query rectangle (latitude $-60^\circ$ to $65^\circ$, longitude $100^\circ$ to $300^\circ$) plus a $15^\circ$ margin, so that coasts just outside the Pacific, such as western Sumatra, still count. The clip (5.3~MB) is committed in \path{config/geographic_reference/}, so a fresh clone needs no download.
@@ -1594,7 +2910,7 @@ The automated tests are available in
 The complete pytest outputs are preserved in the repository
 under
 \href{https://github.com/g8martinezsilva/tsunami-monitoring/tree/feat/final-project/final/evidence/failure_recovery}
-{final/evidence/failure\_recovery}.
+{failure recovery evidence}.
 
 \section{Dashboard}
 % TODO: screenshots of both tabs and the usability review.
@@ -1611,12 +2927,101 @@ under
 % References
 % ---------------------------------------------------------------------
 \begin{thebibliography}{99}
-\bibitem{courseproject} Sierra, C. A. \emph{Course Project}. Data Analysis Programming, Semester 2026-I. Universidad Distrital Francisco Jos\'e de Caldas. Course handout.
-% TODO: sources, standards and tools cited in the chapters (reuse the workshop reports' entries).
-\bibitem{naturalearth} Natural Earth. \emph{Coastline, 1:10m and 1:50m physical vectors}. Public domain. \url{https://www.naturalearthdata.com/}; GeoJSON from \url{https://github.com/nvkelso/natural-earth-vector}. Downloaded 30 November 2026.
-\bibitem{goas} Flanders Marine Institute (2021). \emph{Global Oceans and Seas, version 1}. Available online at \url{https://www.marineregions.org/}. \url{https://doi.org/10.14284/542}.
-\bibitem{dash} Plotly. \emph{Dash Python User Guide}. \url{https://dash.plotly.com/}.
-\bibitem{pytest} pytest-dev. \emph{pytest documentation}. \url{https://docs.pytest.org/}.
+
+\bibitem{courseproject}
+Sierra, C. A.
+\emph{Course Project: Natural Hazard Monitoring Systems}.
+Data Analysis Programming, Semester 2026-II.
+Universidad Distrital Francisco Jos\'e de Caldas.
+Course handout.
+
+\bibitem{naturalearth}
+Natural Earth.
+\emph{Coastline, 1:10m and 1:50m physical vectors}.
+Public domain.
+\url{https://www.naturalearthdata.com/}.
+GeoJSON from
+\url{https://github.com/nvkelso/natural-earth-vector}.
+Downloaded 30 November 2026.
+
+\bibitem{goas}
+Flanders Marine Institute (2021).
+\emph{Global Oceans and Seas, version 1}.
+\url{https://www.marineregions.org/}.
+\url{https://doi.org/10.14284/542}.
+
+\bibitem{dash}
+Plotly.
+\emph{Dash Python User Guide}.
+\url{https://dash.plotly.com/}.
+
+\bibitem{pytest}
+pytest-dev.
+\emph{pytest Documentation}.
+\url{https://docs.pytest.org/}.
+
+\bibitem{noaa_hazel}
+National Geophysical Data Center / World Data Service.
+\emph{NCEI/WDS Global Historical Tsunami Database}.
+NOAA National Centers for Environmental Information.
+\url{https://doi.org/10.7289/V5PN93H7}.
+API documentation:
+\url{https://www.ngdc.noaa.gov/hazel/view/swagger}.
+
+\bibitem{usgs_fdsn}
+U.S. Geological Survey.
+\emph{FDSN Event Web Service}.
+Earthquake Hazards Program.
+\url{https://earthquake.usgs.gov/fdsnws/event/1/}.
+
+\bibitem{usgs_realtime}
+U.S. Geological Survey.
+\emph{Real-time GeoJSON Summary Feeds}.
+Earthquake Hazards Program.
+\url{https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php}.
+
+\bibitem{tsunami_centers}
+NOAA National Weather Service.
+\emph{U.S. Tsunami Warning Centers}.
+National Tsunami Warning Center and Pacific Tsunami
+Warning Center.
+\url{https://www.tsunami.gov/}.
+
+\bibitem{dockercompose}
+Docker.
+\emph{Docker Compose Documentation}.
+\url{https://docs.docker.com/compose/}.
+
+\bibitem{airflow}
+Apache Software Foundation.
+\emph{Apache Airflow 2.10.4 Documentation}.
+\url{https://airflow.apache.org/docs/apache-airflow/2.10.4/}.
+
+\bibitem{postgresql}
+PostgreSQL Global Development Group.
+\emph{PostgreSQL 16 Documentation}.
+\url{https://www.postgresql.org/docs/16/}.
+
+\bibitem{postgis}
+PostGIS Project.
+\emph{PostGIS Documentation}.
+\url{https://postgis.net/documentation/}.
+
+\bibitem{pandas}
+pandas Development Team.
+\emph{pandas Documentation}.
+\url{https://pandas.pydata.org/docs/}.
+
+\bibitem{parquet}
+Apache Software Foundation.
+\emph{Apache Parquet Documentation}.
+\url{https://parquet.apache.org/docs/}.
+
+\bibitem{pyspark}
+Apache Software Foundation.
+\emph{PySpark Documentation}.
+\url{https://spark.apache.org/docs/latest/api/python/}.
+
 \end{thebibliography}
 
     \begin{appendices}
