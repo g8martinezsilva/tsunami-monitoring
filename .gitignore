@@ -28,3 +28,14 @@ datalake_silver/*
 datalake_gold/*
 !datalake_gold/.gitkeep
 !datalake_gold/samples/
+
+# LaTeX build files of the final report
+final/report/*.aux
+final/report/*.fdb_latexmk
+final/report/*.fls
+final/report/*.lof
+final/report/*.log
+final/report/*.lot
+final/report/*.out
+final/report/*.synctex.gz
+final/report/*.toc
