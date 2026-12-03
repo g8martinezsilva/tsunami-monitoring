@@ -217,3 +217,7 @@ The output goes to `datalake_gold/` as a pair of Parquet directories (`governanc
 - Presentation slides: [final/slides/Team8_Slides_Tsunami.pdf](final/slides/Team8_Slides_Tsunami.pdf)
 
 Run the tests from the project environment with `python -m pytest`. Set `TSUNAMI_TEST_DSN` to a disposable PostGIS database to include the database tests. The Spark tests run in the Airflow image (see [pytest.ini](pytest.ini)).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The source data keep their own licenses and credits, listed in the sources table above; the Marine Regions boundaries are not redistributed.
